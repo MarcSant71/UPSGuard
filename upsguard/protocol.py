@@ -24,12 +24,11 @@ REPLY_PATTERNS: dict[str, re.Pattern[str]] = {
     "Q1": re.compile(rf"^\((?:{_N} ){{7}}[01]{{8}}$"),
     "F": re.compile(rf"^#{_N} {_N} {_N} {_N}$"),
     "I": re.compile(r"^#.{15,}$"),
+    "QMOD": re.compile(r"^\([PSYLBTFEDCH]$"),
 }
 
 # Seen on the link but not sent by us (other programs' polls): only used to label them.
-OTHER_PATTERNS: dict[str, re.Pattern[str]] = {
-    "QMOD": re.compile(r"^\([PSYLBTFEDCH]$"),
-}
+OTHER_PATTERNS: dict[str, re.Pattern[str]] = {}
 
 NAK = "(NAK"
 

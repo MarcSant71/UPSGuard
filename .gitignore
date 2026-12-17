@@ -26,3 +26,6 @@ desktop.ini
 .DS_Store
 .idea/
 .vscode/
+
+# Local monitor data (dev runs)
+data/

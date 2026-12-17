@@ -1,0 +1,36 @@
+# UPSGuard settings. Copy to C:\ProgramData\UPSGuard\config.toml (or pass --config).
+# The real file holds the Telegram token: keep it readable only by SYSTEM and Administrators.
+
+[ups]
+poll_interval = 5        # seconds between polls
+comm_lost_after = 30     # seconds without a valid reply before "communication lost"
+
+[shutdown]
+# The PC shutdown starts at whichever comes first:
+on_battery_minutes = 2   # time on battery
+min_battery_percent = 20 # battery capacity
+on_low_battery_flag = true  # the UPS flags "battery low"
+# Run when the PC shutdown starts (e.g. to shut down a NAS). Empty: none.
+nas_script = 'C:\ProgramData\Scripts\nas_shutdown.bat'
+# false: only log and notify what would be done (dry run).
+enabled = false
+# The UPS itself is never turned off: other equipment may stay on it.
+
+[alerts]
+confirm_seconds = 5      # a condition must last this long before it is reported
+overload_percent = 90
+overtemp_celsius = 55
+
+[telegram]
+bot_token = ""
+chat_id = ""
+prefix = "UPS"           # first word of every message
+heartbeat_time = "09:00" # daily "monitor active" message; "" disables it
+
+[desktop]
+enabled = true           # pop-up on the active console session (works from a service)
+timeout = 0              # seconds before it closes by itself; 0 = stays until OK
+
+[log]
+data_dir = 'C:\ProgramData\UPSGuard'  # log, history CSV and status.json
+history_interval = 60    # seconds between history rows; events are always recorded

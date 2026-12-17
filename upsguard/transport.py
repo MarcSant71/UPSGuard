@@ -36,6 +36,7 @@ QUERY_COMMANDS = frozenset(
         "QWS",  # warning status
         "QFS",  # last fault status
         "QFLAG",  # enabled/disabled settings (read only)
+        "QMOD",  # operating mode (L line, B battery, F fault...)
         "Q1",  # Megatec status
         "F",  # Megatec rating info
         "I",  # Megatec UPS info

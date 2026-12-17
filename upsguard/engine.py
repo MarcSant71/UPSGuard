@@ -1,0 +1,287 @@
+"""Monitoring logic: turns successive UPS readings into events. No I/O, so it is fully testable.
+
+Feed it one reading per poll (``None`` when the UPS did not answer). Conditions must last
+``alerts.confirm_seconds`` before they are reported, so short blips do not page anyone. The PC
+shutdown is requested once, at the first of: time on battery, battery capacity, low-battery flag.
+If communication is lost while on battery, the UPS is assumed to still be on battery and the
+shutdown timer keeps running (as NUT's upsmon does).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import enum
+from dataclasses import dataclass
+
+from .config import Config
+from .status import (
+    MODES,
+    WARNING_LOW_BATTERY,
+    WARNING_OVERLOAD,
+    WARNING_OVERTEMP,
+    UpsStatus,
+    warning_text,
+)
+
+
+class Kind(enum.Enum):
+    STARTED = "started"
+    STOPPED = "stopped"
+    POWER_FAIL = "power_fail"
+    POWER_RESTORED = "power_restored"
+    SHUTDOWN = "shutdown"
+    ALARM = "alarm"
+    ALARM_CLEARED = "alarm_cleared"
+    COMM_LOST = "comm_lost"
+    COMM_RESTORED = "comm_restored"
+    HEARTBEAT = "heartbeat"
+
+
+URGENT = {Kind.POWER_FAIL, Kind.POWER_RESTORED, Kind.SHUTDOWN, Kind.ALARM, Kind.COMM_LOST}
+
+
+@dataclass(frozen=True)
+class Event:
+    kind: Kind
+    timestamp: dt.datetime
+    message: str
+    reason: str = ""  # SHUTDOWN: why
+
+    @property
+    def urgent(self) -> bool:
+        return self.kind in URGENT
+
+
+def format_duration(seconds: float) -> str:
+    seconds = int(round(seconds))
+    h, rest = divmod(seconds, 3600)
+    m, s = divmod(rest, 60)
+    if h:
+        return f"{h}h{m:02d}m"
+    if m:
+        return f"{m}m{s:02d}s"
+    return f"{s}s"
+
+
+def summary(status: UpsStatus | None) -> str:
+    if status is None:
+        return "no data"
+    g = status.general
+    parts = []
+    if status.battery_capacity is not None:
+        parts.append(f"battery {status.battery_capacity}%")
+    if status.runtime_minutes is not None:
+        parts.append(f"~{status.runtime_minutes} min")
+    if g.load_percent is not None:
+        parts.append(f"load {g.load_percent}%")
+    if g.input_voltage is not None:
+        parts.append(f"input {g.input_voltage:.0f} V")
+    if g.temperature is not None:
+        parts.append(f"{g.temperature:.0f} °C")
+    return ", ".join(parts) or "no data"
+
+
+class Debounced:
+    """A boolean condition that changes its reported value only after lasting ``confirm`` seconds."""
+
+    def __init__(self) -> None:
+        self.active = False
+        self.since: dt.datetime | None = None  # when the raw value last became True
+        self._pending_since: dt.datetime | None = None
+
+    def update(self, raw: bool, now: dt.datetime, confirm: float) -> bool | None:
+        """Return True when it turns on, False when it turns off, None when nothing changed."""
+        if raw and self.since is None:
+            self.since = now
+        if raw == self.active:
+            self._pending_since = None
+            if not raw:
+                self.since = None
+            return None
+        if self._pending_since is None:
+            self._pending_since = now
+        if (now - self._pending_since).total_seconds() < confirm:
+            return None
+        self.active = raw
+        self._pending_since = None
+        if not raw:
+            self.since = None
+        return raw
+
+
+class Engine:
+    def __init__(self, cfg: Config) -> None:
+        self.cfg = cfg
+        self.last_status: UpsStatus | None = None
+        self.last_ok: dt.datetime | None = None
+        self.comm_lost = False
+        self.battery = Debounced()
+        self._battery_started: dt.datetime | None = None
+        self.shutdown_requested = False
+        self.alarms: dict[str, Debounced] = {}
+        self._alarm_text: dict[str, str] = {}
+        self._next_heartbeat: dt.datetime | None = None
+
+    # -- public API ----------------------------------------------------------------
+
+    @property
+    def state(self) -> str:
+        if self.shutdown_requested:
+            return "SHUTDOWN"
+        if self.comm_lost:
+            return "COMM_LOST"
+        if self.battery.active:
+            return "ON_BATTERY"
+        if self.last_status is None:
+            return "UNKNOWN"
+        return "ONLINE"
+
+    def start(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
+        self.last_ok = now  # grace period for the first replies
+        self._schedule_heartbeat(now)
+        events = [Event(Kind.STARTED, now, f"Online - monitor started ({summary(status)})")]
+        events += self.update(now, status)
+        return events
+
+    def stop(self, now: dt.datetime) -> list[Event]:
+        return [Event(Kind.STOPPED, now, "Shutting down - monitor stopped")]
+
+    def update(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
+        events: list[Event] = []
+        events += self._update_comm(now, status)
+        if status is not None:
+            self.last_status = status
+        events += self._update_power(now, status)
+        if status is not None:
+            events += self._update_alarms(now, status)
+        events += self._update_heartbeat(now)
+        return events
+
+    # -- pieces --------------------------------------------------------------------
+
+    def _update_comm(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
+        if status is not None:
+            self.last_ok = now
+            if self.comm_lost:
+                self.comm_lost = False
+                return [Event(Kind.COMM_RESTORED, now, f"Communication restored ({summary(status)})")]
+            return []
+        assert self.last_ok is not None, "start() must be called first"
+        silent = (now - self.last_ok).total_seconds()
+        if self.comm_lost or silent < self.cfg.ups.comm_lost_after:
+            return []
+        self.comm_lost = True
+        msg = f"Communication with the UPS lost ({format_duration(silent)} without reply)"
+        if self.battery.active:
+            msg += "; last known state: on battery, the shutdown timer keeps running"
+        return [Event(Kind.COMM_LOST, now, msg)]
+
+    def _update_power(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
+        events: list[Event] = []
+        # Without a reading, keep the last known power state (assume still on battery).
+        raw = status.on_battery if status is not None else self.battery.active
+        change = self.battery.update(raw, now, self.cfg.alerts.confirm_seconds)
+        if change is True:
+            events.append(Event(Kind.POWER_FAIL, now, f"AC failure - running on battery ({summary(status)})"))
+        elif change is False:
+            was = self._battery_started
+            took = f" after {format_duration((now - was).total_seconds())} on battery" if was else ""
+            events.append(Event(Kind.POWER_RESTORED, now, f"AC restored{took} ({summary(status)})"))
+            self.shutdown_requested = False
+        if self.battery.since is not None:
+            self._battery_started = self.battery.since
+
+        if raw and not self.shutdown_requested:
+            reason = self._shutdown_reason(now, status)
+            if reason:
+                self.shutdown_requested = True
+                events.append(
+                    Event(Kind.SHUTDOWN, now, f"Shutting down the PC - {reason} ({summary(status)})", reason)
+                )
+        return events
+
+    def _shutdown_reason(self, now: dt.datetime, status: UpsStatus | None) -> str | None:
+        sd = self.cfg.shutdown
+        since = self.battery.since
+        if since is not None:
+            elapsed = (now - since).total_seconds()
+            if elapsed >= sd.on_battery_minutes * 60:
+                return f"{format_duration(elapsed)} on battery"
+        if status is None:
+            return None
+        if status.battery_capacity is not None and status.battery_capacity <= sd.min_battery_percent:
+            return f"battery at {status.battery_capacity}%"
+        if sd.on_low_battery_flag and status.battery_low:
+            return "UPS reports battery low"
+        return None
+
+    def _conditions(self, status: UpsStatus) -> dict[str, tuple[bool, str]]:
+        g = status.general
+        a = self.cfg.alerts
+        load = g.load_percent
+        temp = g.temperature
+        conditions = {
+            "fault": (
+                g.ups_fault or status.mode == "F",
+                f"UPS fault: {status.fault or 'reported by the UPS'}",
+            ),
+            "overload": (
+                (load is not None and load >= a.overload_percent) or WARNING_OVERLOAD in status.warnings,
+                f"Overload (load {load}%)",
+            ),
+            "overtemp": (
+                (temp is not None and temp >= a.overtemp_celsius) or WARNING_OVERTEMP in status.warnings,
+                f"Over temperature ({temp} °C)",
+            ),
+            "bypass": (status.mode == "Y", "UPS on bypass: the load is not protected"),
+        }
+        skip = {WARNING_OVERLOAD, WARNING_OVERTEMP}
+        if status.on_battery:
+            skip.add(WARNING_LOW_BATTERY)  # handled by the shutdown logic
+        for i in status.warnings:
+            if i not in skip:
+                conditions[f"warning:{i}"] = (True, f"UPS warning: {warning_text(i)}")
+        for key in self.alarms:  # warnings that went away
+            conditions.setdefault(key, (False, ""))
+        return conditions
+
+    def _update_alarms(self, now: dt.datetime, status: UpsStatus) -> list[Event]:
+        events: list[Event] = []
+        for key, (raw, text) in self._conditions(status).items():
+            cond = self.alarms.setdefault(key, Debounced())
+            change = cond.update(raw, now, self.cfg.alerts.confirm_seconds)
+            if change is True:
+                self._alarm_text[key] = text
+                events.append(Event(Kind.ALARM, now, f"Alarm - {text}"))
+            elif change is False:
+                events.append(Event(Kind.ALARM_CLEARED, now, f"Cleared - {self._alarm_text.pop(key, key)}"))
+        return events
+
+    def _schedule_heartbeat(self, now: dt.datetime) -> None:
+        at = self.cfg.telegram.heartbeat
+        if at is None:
+            self._next_heartbeat = None
+            return
+        candidate = dt.datetime.combine(now.date(), at)
+        if candidate <= now:
+            candidate += dt.timedelta(days=1)
+        self._next_heartbeat = candidate
+
+    def _update_heartbeat(self, now: dt.datetime) -> list[Event]:
+        if self._next_heartbeat is None or now < self._next_heartbeat:
+            return []
+        self._schedule_heartbeat(now)
+        status = self.last_status
+        mode = MODES.get(status.mode or "", "?") if status else "?"
+        state = {
+            "ONLINE": "AC OK",
+            "ON_BATTERY": "ON BATTERY",
+            "COMM_LOST": "COMMUNICATION LOST",
+            "SHUTDOWN": "shutting down",
+            "UNKNOWN": "no data yet",
+        }[self.state]
+        active = [self._alarm_text[k] for k, c in self.alarms.items() if c.active and k in self._alarm_text]
+        msg = f"Heartbeat - monitor active, {state}, mode {mode} ({summary(status)})"
+        if active:
+            msg += "; active alarms: " + "; ".join(active)
+        return [Event(Kind.HEARTBEAT, now, msg)]

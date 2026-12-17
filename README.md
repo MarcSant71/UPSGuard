@@ -6,8 +6,10 @@ ViewPower: no Java, no Tomcat, no open network ports.
 Monitor leve para **nobreaks com placa Voltronic / Megatec** no Windows, substituto do
 ViewPower: sem Java, sem Tomcat, sem portas de rede abertas.
 
-> **Status: early development.** Only the protocol discovery tool exists so far.
-> **Situação: em desenvolvimento.** Por enquanto só existe a ferramenta de descoberta do protocolo.
+> **Status: early development.** The monitor runs in the foreground; shutdown actions are dry
+> run only, and the Windows service comes later.
+> **Situação: em desenvolvimento.** O monitor roda em primeiro plano; as ações de desligamento
+> ainda são simuladas, e o serviço do Windows vem depois.
 
 ## Hardware
 
@@ -28,11 +30,31 @@ Usa o **driver HID nativo do Windows**: sem Zadig, sem libusb.
   / ações de desligamento
 - `status --watch` CLI; tray icon later / CLI `status --watch`; ícone na bandeja depois
 
-## Protocol discovery / Descoberta do protocolo
+## Usage / Uso
 
 ```
 py -3 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
+copy config.example.toml config.toml     # then edit: Telegram token, chat id, thresholds
+
+.venv\Scripts\python -m upsguard status --config config.toml [--watch]
+.venv\Scripts\python -m upsguard test-notify --config config.toml
+.venv\Scripts\python -m upsguard run --config config.toml
+```
+
+Default thresholds: the PC shutdown starts after 2 min on battery, at 20 % battery, or when the
+UPS flags low battery, whichever comes first. The UPS itself is never turned off, so other
+equipment on it (e.g. the internet router) stays powered as long as the battery lasts.
+
+Limites padrão: o desligamento do PC começa após 2 min em bateria, com 20 % de bateria ou quando
+o nobreak sinaliza bateria baixa, o que vier primeiro. O nobreak nunca é desligado, então outros
+equipamentos nele (como o roteador) continuam ligados enquanto houver bateria.
+
+Tests / testes: `.venv\Scripts\pip install -r requirements-dev.txt` and `.venv\Scripts\python -m pytest`.
+
+## Protocol discovery / Descoberta do protocolo
+
+```
 .venv\Scripts\python tools\probe.py
 ```
 

@@ -1,0 +1,88 @@
+"""Log file, history CSV and status.json (read by the CLI and, later, the tray icon)."""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import json
+import logging
+import logging.handlers
+import os
+from pathlib import Path
+
+from .engine import Event
+from .status import UpsStatus
+
+HISTORY_FIELDS = [
+    "timestamp", "state", "event", "on_battery", "mode",
+    "input_voltage", "input_frequency", "output_voltage", "output_frequency", "output_current",
+    "load_percent", "battery_voltage", "battery_capacity", "runtime_minutes", "temperature",
+    "warnings", "fault",
+]  # fmt: skip
+
+
+def setup_logging(data_dir: Path | None, verbose: bool = False) -> None:
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG if verbose else logging.INFO)
+    fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")
+    console = logging.StreamHandler()
+    console.setFormatter(fmt)
+    root.addHandler(console)
+    if data_dir is not None:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        file = logging.handlers.RotatingFileHandler(
+            data_dir / "upsguard.log", maxBytes=1_000_000, backupCount=5, encoding="utf-8"
+        )
+        file.setFormatter(fmt)
+        root.addHandler(file)
+
+
+class Recorder:
+    def __init__(self, data_dir: Path, history_interval: float) -> None:
+        self.data_dir = data_dir
+        self.history_interval = history_interval
+        self._last_row: dt.datetime | None = None
+        data_dir.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def status_path(self) -> Path:
+        return self.data_dir / "status.json"
+
+    def history_path(self, when: dt.datetime) -> Path:
+        return self.data_dir / f"history-{when:%Y-%m}.csv"
+
+    def record(self, now: dt.datetime, state: str, status: UpsStatus | None, events: list[Event]) -> None:
+        self.write_status(now, state, status)
+        due = self._last_row is None or (now - self._last_row).total_seconds() >= self.history_interval
+        if events:
+            for event in events:
+                self._append(now, state, status, event.kind.value)
+        elif due:
+            self._append(now, state, status, "")
+        else:
+            return
+        self._last_row = now
+
+    def write_status(self, now: dt.datetime, state: str, status: UpsStatus | None) -> None:
+        doc = {
+            "updated": now.isoformat(timespec="seconds"),
+            "state": state,
+            "status": status.to_dict() if status else None,
+        }
+        tmp = self.status_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.status_path)
+
+    def _append(self, now: dt.datetime, state: str, status: UpsStatus | None, event: str) -> None:
+        path = self.history_path(now)
+        new = not path.exists()
+        row: dict[str, object] = {"timestamp": now.isoformat(timespec="seconds"), "state": state, "event": event}
+        if status is not None:
+            data = status.to_dict()
+            data["warnings"] = "; ".join(data["warnings"])  # type: ignore[arg-type]
+            row.update({k: v for k, v in data.items() if k in HISTORY_FIELDS and k != "timestamp"})
+        with path.open("a", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=HISTORY_FIELDS)
+            if new:
+                writer.writeheader()
+            writer.writerow(row)

@@ -1,0 +1,142 @@
+"""Settings, read from a TOML file (see config.example.toml)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import os
+import sys
+from dataclasses import dataclass, field, fields, is_dataclass
+from pathlib import Path
+from typing import Any
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover
+    import tomli as tomllib
+
+PROGRAM_DATA = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "UPSGuard"
+DEFAULT_CONFIG_PATH = PROGRAM_DATA / "config.toml"
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass
+class UpsSettings:
+    poll_interval: float = 5.0  # seconds between polls
+    comm_lost_after: float = 30.0  # seconds without a valid status before "communication lost"
+
+
+@dataclass
+class ShutdownSettings:
+    on_battery_minutes: float = 2.0  # start the PC shutdown after this long on battery...
+    min_battery_percent: int = 20  # ...or when the battery capacity drops to this...
+    on_low_battery_flag: bool = True  # ...or when the UPS itself flags "battery low"
+    nas_script: str = ""  # run when the PC shutdown starts (empty: none)
+    enabled: bool = False  # False: only log and notify what would be done
+
+
+@dataclass
+class AlertSettings:
+    confirm_seconds: float = 5.0  # a condition must last this long before it is reported
+    overload_percent: int = 90
+    overtemp_celsius: float = 55.0
+
+
+@dataclass
+class TelegramSettings:
+    bot_token: str = ""
+    chat_id: str = ""
+    prefix: str = "UPS"
+    heartbeat_time: str = "09:00"  # daily "monitor active" message; empty disables it
+    timeout: float = 15.0
+    retries: int = 12
+    retry_delay: float = 5.0
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.bot_token and self.chat_id)
+
+    @property
+    def heartbeat(self) -> dt.time | None:
+        if not self.heartbeat_time:
+            return None
+        try:
+            return dt.time.fromisoformat(self.heartbeat_time)
+        except ValueError as exc:
+            raise ConfigError(f"telegram.heartbeat_time: {exc}") from exc
+
+
+@dataclass
+class DesktopSettings:
+    enabled: bool = True
+    timeout: int = 0  # seconds before the pop-up closes by itself (0: stays until OK)
+
+
+@dataclass
+class LogSettings:
+    data_dir: str = str(PROGRAM_DATA)  # log, history CSV and status.json
+    history_interval: float = 60.0  # seconds between history rows (events are always recorded)
+
+
+@dataclass
+class Config:
+    ups: UpsSettings = field(default_factory=UpsSettings)
+    shutdown: ShutdownSettings = field(default_factory=ShutdownSettings)
+    alerts: AlertSettings = field(default_factory=AlertSettings)
+    telegram: TelegramSettings = field(default_factory=TelegramSettings)
+    desktop: DesktopSettings = field(default_factory=DesktopSettings)
+    log: LogSettings = field(default_factory=LogSettings)
+
+    @property
+    def data_dir(self) -> Path:
+        return Path(self.log.data_dir)
+
+
+def _fill(obj: Any, values: dict[str, Any], section: str) -> None:
+    known = {f.name: f for f in fields(obj)}
+    for key, value in values.items():
+        name = f"{section}.{key}" if section else key
+        if key not in known:
+            raise ConfigError(f"unknown setting: {name}")
+        current = getattr(obj, key)
+        if is_dataclass(current):
+            if not isinstance(value, dict):
+                raise ConfigError(f"{name} must be a table")
+            _fill(current, value, name)
+            continue
+        expected = type(current)
+        if expected is float and isinstance(value, int) and not isinstance(value, bool):
+            value = float(value)
+        if not isinstance(value, expected) or (expected is int and isinstance(value, bool)):
+            raise ConfigError(f"{name} must be {expected.__name__}, got {value!r}")
+        setattr(obj, key, value)
+
+
+def validate(cfg: Config) -> None:
+    if cfg.ups.poll_interval < 1:
+        raise ConfigError("ups.poll_interval must be at least 1 second")
+    if cfg.ups.comm_lost_after < 2 * cfg.ups.poll_interval:
+        raise ConfigError("ups.comm_lost_after must be at least twice ups.poll_interval")
+    if cfg.shutdown.on_battery_minutes <= 0:
+        raise ConfigError("shutdown.on_battery_minutes must be positive")
+    if not 0 <= cfg.shutdown.min_battery_percent <= 100:
+        raise ConfigError("shutdown.min_battery_percent must be between 0 and 100")
+    cfg.telegram.heartbeat  # noqa: B018 - raises on a bad time
+
+
+def load(path: Path | None = None) -> Config:
+    """Read ``path`` (default: the ProgramData config). A missing default file means all defaults."""
+    cfg = Config()
+    target = path or DEFAULT_CONFIG_PATH
+    if target.exists():
+        try:
+            data = tomllib.loads(target.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"{target}: {exc}") from exc
+        _fill(cfg, data, "")
+    elif path is not None:
+        raise ConfigError(f"config file not found: {target}")
+    validate(cfg)
+    return cfg

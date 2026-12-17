@@ -117,4 +117,14 @@ def test_recorder_status_and_history(tmp_path: Path) -> None:
 
     rows = list(csv.DictReader(rec.history_path(at(0)).open(encoding="utf-8")))
     assert [r["event"] for r in rows] == ["", "power_fail"]
-    assert rows[1]["on_battery"] == "True" and rows[1]["battery_capacity"] == "100"
+    assert rows[1]["on_battery"] == "True" and rows[1]["utility_fail"] == "True"
+    assert rows[1]["ups_capacity"] == "100"
+
+
+def test_history_with_old_columns_is_not_mixed(tmp_path: Path) -> None:
+    old = tmp_path / f"history-{at(0):%Y-%m}.csv"
+    old.write_text("timestamp,state,event\n2026-12-17T11:00:00,ONLINE,\n", encoding="utf-8")
+    rec = Recorder(tmp_path, history_interval=60)
+    rec.record(at(0), "ONLINE", status(0), [])
+    assert rec.history_path(at(0)).name == f"history-{at(0):%Y-%m}-2.csv"
+    assert old.read_text(encoding="utf-8").count("\n") == 2  # untouched

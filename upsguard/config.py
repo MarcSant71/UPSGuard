@@ -41,6 +41,14 @@ class ShutdownSettings:
 
 
 @dataclass
+class BatterySettings:
+    # The UPS reports how many 12 V batteries it has, but not their size. Defaults: TS Shara
+    # UPS Senno VT 3000 online (6 x 12 V 9 Ah, 3000 VA x 0.9 = 2700 W).
+    capacity_ah: float = 9.0
+    rated_watts: float = 2700.0
+
+
+@dataclass
 class AlertSettings:
     confirm_seconds: float = 5.0  # a condition must last this long before it is reported
     overload_percent: int = 90
@@ -87,6 +95,7 @@ class LogSettings:
 class Config:
     ups: UpsSettings = field(default_factory=UpsSettings)
     shutdown: ShutdownSettings = field(default_factory=ShutdownSettings)
+    battery: BatterySettings = field(default_factory=BatterySettings)
     alerts: AlertSettings = field(default_factory=AlertSettings)
     telegram: TelegramSettings = field(default_factory=TelegramSettings)
     desktop: DesktopSettings = field(default_factory=DesktopSettings)
@@ -124,6 +133,8 @@ def validate(cfg: Config) -> None:
         raise ConfigError("ups.comm_lost_after must be at least twice ups.poll_interval")
     if cfg.shutdown.on_battery_minutes <= 0:
         raise ConfigError("shutdown.on_battery_minutes must be positive")
+    if cfg.battery.capacity_ah <= 0 or cfg.battery.rated_watts <= 0:
+        raise ConfigError("battery.capacity_ah and battery.rated_watts must be positive")
     if not 0 <= cfg.shutdown.warning_seconds <= 600:
         raise ConfigError("shutdown.warning_seconds must be between 0 and 600")
     if cfg.shutdown.nas_timeout <= 0:

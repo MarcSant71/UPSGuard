@@ -13,6 +13,7 @@ import datetime as dt
 import enum
 from dataclasses import dataclass
 
+from .battery import BatteryTracker, runtime_minutes
 from .config import Config
 from .status import (
     MODES,
@@ -64,15 +65,13 @@ def format_duration(seconds: float) -> str:
     return f"{s}s"
 
 
-def summary(status: UpsStatus | None) -> str:
+def summary(status: UpsStatus | None, battery: str = "") -> str:
+    """Readings for a message; ``battery`` is BatteryTracker.describe() (the UPS's own
+    capacity and runtime figures are unreliable, so they are left out)."""
     if status is None:
         return "no data"
     g = status.general
-    parts = []
-    if status.battery_capacity is not None:
-        parts.append(f"battery {status.battery_capacity}%")
-    if status.runtime_minutes is not None:
-        parts.append(f"~{status.runtime_minutes} min")
+    parts = [battery] if battery else []
     if g.load_percent is not None:
         parts.append(f"load {g.load_percent}%")
     if g.input_voltage is not None:
@@ -122,6 +121,11 @@ class Engine:
         self.alarms: dict[str, Debounced] = {}
         self._alarm_text: dict[str, str] = {}
         self._next_heartbeat: dt.datetime | None = None
+        self.battery_tracker = BatteryTracker()
+
+    def _summary(self, status: UpsStatus | None) -> str:
+        battery = self.battery_tracker.describe(status, self.cfg.battery) if status is not None else ""
+        return summary(status, battery)
 
     # -- public API ----------------------------------------------------------------
 
@@ -140,9 +144,21 @@ class Engine:
     def start(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
         self.last_ok = now  # grace period for the first replies
         self._schedule_heartbeat(now)
-        events = [Event(Kind.STARTED, now, f"Online - monitor started ({summary(status)})")]
+        events = [Event(Kind.STARTED, now, f"Online - monitor started ({self._summary(status)})")]
         events += self.update(now, status)
         return events
+
+    def battery_estimate(self) -> dict[str, object]:
+        """For status.json and the CLI."""
+        status = self.last_status
+        if status is None:
+            return {"percent": None, "runtime_minutes": None, "text": "no data"}
+        percent = self.battery_tracker.percent(status)
+        return {
+            "percent": percent,
+            "runtime_minutes": runtime_minutes(percent, status, self.cfg.battery),
+            "text": self.battery_tracker.describe(status, self.cfg.battery),
+        }
 
     def stop(self, now: dt.datetime) -> list[Event]:
         return [Event(Kind.STOPPED, now, "Shutting down - monitor stopped")]
@@ -152,6 +168,7 @@ class Engine:
         events += self._update_comm(now, status)
         if status is not None:
             self.last_status = status
+            self.battery_tracker.percent(status)  # follow the charge on every reading
         events += self._update_power(now, status)
         if status is not None:
             events += self._update_alarms(now, status)
@@ -165,7 +182,7 @@ class Engine:
             self.last_ok = now
             if self.comm_lost:
                 self.comm_lost = False
-                return [Event(Kind.COMM_RESTORED, now, f"Communication restored ({summary(status)})")]
+                return [Event(Kind.COMM_RESTORED, now, f"Communication restored ({self._summary(status)})")]
             return []
         assert self.last_ok is not None, "start() must be called first"
         silent = (now - self.last_ok).total_seconds()
@@ -183,11 +200,11 @@ class Engine:
         raw = status.on_battery if status is not None else self.battery.active
         change = self.battery.update(raw, now, self.cfg.alerts.confirm_seconds)
         if change is True:
-            events.append(Event(Kind.POWER_FAIL, now, f"AC failure - running on battery ({summary(status)})"))
+            events.append(Event(Kind.POWER_FAIL, now, f"AC failure - running on battery ({self._summary(status)})"))
         elif change is False:
             was = self._battery_started
             took = f" after {format_duration((now - was).total_seconds())} on battery" if was else ""
-            events.append(Event(Kind.POWER_RESTORED, now, f"AC restored{took} ({summary(status)})"))
+            events.append(Event(Kind.POWER_RESTORED, now, f"AC restored{took} ({self._summary(status)})"))
             if self.shutdown_requested:
                 self.shutdown_requested = False
                 events.append(Event(Kind.SHUTDOWN_CANCELLED, now, "PC shutdown cancelled: AC restored"))
@@ -199,7 +216,7 @@ class Engine:
             if reason:
                 self.shutdown_requested = True
                 events.append(
-                    Event(Kind.SHUTDOWN, now, f"Shutting down the PC - {reason} ({summary(status)})", reason)
+                    Event(Kind.SHUTDOWN, now, f"Shutting down the PC - {reason} ({self._summary(status)})", reason)
                 )
         return events
 
@@ -212,8 +229,9 @@ class Engine:
                 return f"{format_duration(elapsed)} on battery"
         if status is None:
             return None
-        if status.battery_capacity is not None and status.battery_capacity <= sd.min_battery_percent:
-            return f"battery at {status.battery_capacity}%"
+        percent = status.battery_percent  # from the voltage, while on battery
+        if percent is not None and percent <= sd.min_battery_percent:
+            return f"battery at ~{percent}%"
         if sd.on_low_battery_flag and status.battery_low:
             return "UPS reports battery low"
         return None
@@ -284,7 +302,7 @@ class Engine:
             "UNKNOWN": "no data yet",
         }[self.state]
         active = [self._alarm_text[k] for k, c in self.alarms.items() if c.active and k in self._alarm_text]
-        msg = f"Heartbeat - monitor active, {state}, mode {mode} ({summary(status)})"
+        msg = f"Heartbeat - monitor active, {state}, mode {mode} ({self._summary(status)})"
         if active:
             msg += "; active alarms: " + "; ".join(active)
         return [Event(Kind.HEARTBEAT, now, msg)]

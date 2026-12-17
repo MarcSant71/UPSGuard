@@ -81,7 +81,7 @@ class Monitor:
             now = dt.datetime.now()
             events = self.engine.start(now, status)
             self.dispatch(events)
-            self.recorder.record(now, self.engine.state, status, events)
+            self.recorder.record(now, self.engine.state, status, events, self.engine.battery_estimate())
             next_at = time.monotonic() + interval
             while not stop.wait(max(0.0, next_at - time.monotonic())):
                 next_at += interval
@@ -89,7 +89,7 @@ class Monitor:
                 now = dt.datetime.now()
                 events = self.engine.update(now, status)
                 self.dispatch(events)
-                self.recorder.record(now, self.engine.state, status, events)
+                self.recorder.record(now, self.engine.state, status, events, self.engine.battery_estimate())
                 if time.monotonic() > next_at:  # a slow poll: don't try to catch up
                     next_at = time.monotonic()
         finally:

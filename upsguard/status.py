@@ -178,6 +178,44 @@ def parse_qbv(reply: str) -> tuple[int | None, int | None]:
     return _int(f[3]), _int(f[4])
 
 
+def parse_battery_count(reply: str) -> int | None:
+    """QBV: batteries in series = count x groups (06 x 01 on the probed unit)."""
+    f = _fields(reply, 5, "QBV")
+    count, groups = _int(f[1]), _int(f[2])
+    return count * max(groups or 1, 1) if count else None
+
+
+# Resting voltage of one 12 V lead-acid (VRLA) battery -> state of charge (%).
+# The UPS's own capacity figure jumps around (99 -> 71 % in 45 s at 4 % load while only
+# ~0.2 % of the charge was used), so UPSGuard estimates it from the voltage instead.
+# Under load the voltage sags, so the estimate errs low (on the safe side) at high load.
+SOC_TABLE = [
+    (10.50, 0),
+    (11.31, 10),
+    (11.58, 20),
+    (11.75, 30),
+    (11.90, 40),
+    (12.06, 50),
+    (12.20, 60),
+    (12.32, 70),
+    (12.42, 80),
+    (12.50, 90),
+    (12.70, 100),
+]
+# On line the charger holds ~13.6 V per battery (float); clearly above that it is still charging.
+CHARGING_ABOVE = 13.66
+
+
+def estimate_charge(volts_per_battery: float) -> int:
+    """Interpolate SOC_TABLE."""
+    if volts_per_battery <= SOC_TABLE[0][0]:
+        return 0
+    for (v0, p0), (v1, p1) in zip(SOC_TABLE, SOC_TABLE[1:]):
+        if volts_per_battery <= v1:
+            return round(p0 + (p1 - p0) * (volts_per_battery - v0) / (v1 - v0))
+    return 100
+
+
 def parse_qws(reply: str) -> tuple[int, ...]:
     """QWS: 64 bits -> indexes of the active warnings."""
     bits = reply[1:] if reply.startswith("(") else ""
@@ -211,16 +249,38 @@ class UpsStatus:
 
     timestamp: dt.datetime
     general: GeneralStatus
-    battery_capacity: int | None = None
-    runtime_minutes: int | None = None
+    ups_capacity: int | None = None
+    ups_runtime_minutes: int | None = None
     mode: str | None = None
     warnings: tuple[int, ...] = ()
     fault: str | None = None
     errors: tuple[str, ...] = field(default=())  # optional queries that failed this poll
+    battery_count: int = 6  # 12 V batteries in series (from QBV)
 
     @property
     def on_battery(self) -> bool:
         return self.general.utility_fail or self.mode in ("B", "T")
+
+    @property
+    def volts_per_battery(self) -> float | None:
+        v = self.general.battery_voltage
+        return v / self.battery_count if v and self.battery_count else None
+
+    @property
+    def battery_percent(self) -> int | None:
+        """Estimated charge, only while on battery: on line the charger voltage hides it."""
+        vpb = self.volts_per_battery
+        return estimate_charge(vpb) if self.on_battery and vpb is not None else None
+
+    @property
+    def battery_state(self) -> str:
+        """'discharging', 'charging', 'charged' or 'unknown'."""
+        if self.on_battery:
+            return "discharging"
+        vpb = self.volts_per_battery
+        if vpb is None:
+            return "unknown"
+        return "charging" if vpb > CHARGING_ABOVE else "charged"
 
     @property
     def battery_low(self) -> bool:
@@ -231,6 +291,7 @@ class UpsStatus:
         return {
             "timestamp": self.timestamp.isoformat(timespec="seconds"),
             "on_battery": self.on_battery,
+            "utility_fail": g.utility_fail,  # QGS bit; on_battery also follows QMOD
             "battery_low": self.battery_low,
             "mode": MODES.get(self.mode or "", self.mode),
             "input_voltage": g.input_voltage,
@@ -240,8 +301,10 @@ class UpsStatus:
             "output_current": g.output_current,
             "load_percent": g.load_percent,
             "battery_voltage": g.battery_voltage,
-            "battery_capacity": self.battery_capacity,
-            "runtime_minutes": self.runtime_minutes,
+            "battery_state": self.battery_state,
+            "battery_percent": self.battery_percent,  # UPSGuard's estimate (on battery only)
+            "ups_capacity": self.ups_capacity,  # what the UPS reports (unreliable)
+            "ups_runtime_minutes": self.ups_runtime_minutes,
             "temperature": g.temperature,
             "ups_type": g.ups_type,
             "bypass_active": g.bypass_active,
@@ -289,7 +352,17 @@ def read_status(ups: Queryable, now: dt.datetime | None = None, attempts: int = 
             errors.append(str(exc))
             return None
 
-    capacity, runtime = optional("QBV", parse_qbv) or (None, None)
+    qbv = ask("QBV")
+    capacity = runtime = None
+    battery_count = 6
+    if qbv is None:
+        errors.append("no reply to QBV")
+    else:
+        try:
+            capacity, runtime = parse_qbv(qbv)
+            battery_count = parse_battery_count(qbv) or battery_count
+        except ParseError as exc:
+            errors.append(str(exc))
     warnings = optional("QWS", parse_qws) or ()
     mode = optional("QMOD", parse_qmod)
     fault = optional("QFS", parse_qfs) if general.ups_fault else None
@@ -297,10 +370,11 @@ def read_status(ups: Queryable, now: dt.datetime | None = None, attempts: int = 
     return UpsStatus(
         timestamp=now or dt.datetime.now(),
         general=general,
-        battery_capacity=capacity,
-        runtime_minutes=runtime,
+        ups_capacity=capacity,
+        ups_runtime_minutes=runtime,
         mode=mode,
         warnings=warnings,
         fault=fault,
         errors=tuple(errors),
+        battery_count=battery_count,
     )

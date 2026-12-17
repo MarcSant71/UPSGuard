@@ -14,9 +14,10 @@ from .engine import Event
 from .status import UpsStatus
 
 HISTORY_FIELDS = [
-    "timestamp", "state", "event", "on_battery", "mode",
+    "timestamp", "state", "event", "on_battery", "utility_fail", "battery_low", "mode",
     "input_voltage", "input_frequency", "output_voltage", "output_frequency", "output_current",
-    "load_percent", "battery_voltage", "battery_capacity", "runtime_minutes", "temperature",
+    "load_percent", "battery_voltage", "battery_state", "est_battery_percent", "est_runtime_minutes",
+    "ups_capacity", "ups_runtime_minutes", "temperature",
     "warnings", "fault",
 ]  # fmt: skip
 
@@ -49,31 +50,54 @@ class Recorder:
         return self.data_dir / "status.json"
 
     def history_path(self, when: dt.datetime) -> Path:
-        return self.data_dir / f"history-{when:%Y-%m}.csv"
+        """Monthly file; a file written with other columns (older version) is left alone."""
+        base = self.data_dir / f"history-{when:%Y-%m}"
+        path, n = Path(f"{base}.csv"), 1
+        while path.exists() and not self._same_columns(path):
+            n += 1
+            path = Path(f"{base}-{n}.csv")
+        return path
 
-    def record(self, now: dt.datetime, state: str, status: UpsStatus | None, events: list[Event]) -> None:
-        self.write_status(now, state, status)
+    @staticmethod
+    def _same_columns(path: Path) -> bool:
+        with path.open(newline="", encoding="utf-8") as fh:
+            return next(csv.reader(fh), None) == HISTORY_FIELDS
+
+    def record(
+        self,
+        now: dt.datetime,
+        state: str,
+        status: UpsStatus | None,
+        events: list[Event],
+        battery: dict[str, object] | None = None,
+    ) -> None:
+        self.write_status(now, state, status, battery)
         due = self._last_row is None or (now - self._last_row).total_seconds() >= self.history_interval
         if events:
             for event in events:
-                self._append(now, state, status, event.kind.value)
+                self._append(now, state, status, event.kind.value, battery)
         elif due:
-            self._append(now, state, status, "")
+            self._append(now, state, status, "", battery)
         else:
             return
         self._last_row = now
 
-    def write_status(self, now: dt.datetime, state: str, status: UpsStatus | None) -> None:
+    def write_status(
+        self, now: dt.datetime, state: str, status: UpsStatus | None, battery: dict[str, object] | None = None
+    ) -> None:
         doc = {
             "updated": now.isoformat(timespec="seconds"),
             "state": state,
+            "battery": battery,  # UPSGuard's estimate (percent, runtime_minutes, text)
             "status": status.to_dict() if status else None,
         }
         tmp = self.status_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.status_path)
 
-    def _append(self, now: dt.datetime, state: str, status: UpsStatus | None, event: str) -> None:
+    def _append(
+        self, now: dt.datetime, state: str, status: UpsStatus | None, event: str, battery: dict[str, object] | None
+    ) -> None:
         path = self.history_path(now)
         new = not path.exists()
         row: dict[str, object] = {"timestamp": now.isoformat(timespec="seconds"), "state": state, "event": event}
@@ -81,6 +105,9 @@ class Recorder:
             data = status.to_dict()
             data["warnings"] = "; ".join(data["warnings"])  # type: ignore[arg-type]
             row.update({k: v for k, v in data.items() if k in HISTORY_FIELDS and k != "timestamp"})
+        if battery is not None:
+            row["est_battery_percent"] = battery.get("percent")
+            row["est_runtime_minutes"] = battery.get("runtime_minutes")
         with path.open("a", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=HISTORY_FIELDS)
             if new:

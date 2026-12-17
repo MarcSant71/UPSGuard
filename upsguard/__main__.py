@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import __version__
+from .battery import BatteryTracker, runtime_minutes
 from .config import Config, ConfigError, load
 from .monitor import Monitor
 from .notify import DesktopNotifier, TelegramError, send_telegram
@@ -65,8 +66,10 @@ def _render(doc: dict, source: str) -> str:
         f"Output    {_fmt(s['output_voltage'], ' V')}  {_fmt(s['output_frequency'], ' Hz')}"
         f"  {_fmt(s['output_current'], ' A')}",
         f"Load      {_fmt(s['load_percent'], ' %')}",
-        f"Battery   {_fmt(s['battery_capacity'], ' %')}  {_fmt(s['battery_voltage'], ' V')}"
-        f"  ~{_fmt(s['runtime_minutes'], ' min')}{'  LOW' if s['battery_low'] else ''}",
+        f"Battery   {(doc.get('battery') or {}).get('text', '-').removeprefix('battery ')}"
+        f"{'  LOW' if s['battery_low'] else ''}",
+        f"          {_fmt(s['battery_voltage'], ' V')} bank; the UPS itself says {_fmt(s['ups_capacity'], ' %')}"
+        f" and ~{_fmt(s['ups_runtime_minutes'], ' min')} (unreliable)",
         f"Temp      {_fmt(s['temperature'], ' °C')}",
         f"Warnings  {'; '.join(s['warnings']) or 'none'}",
     ]
@@ -89,6 +92,7 @@ def _service_status(cfg: Config) -> dict | None:
 def cmd_status(args: argparse.Namespace) -> int:
     cfg = _load_config(args)
     ups: UpsHid | None = None
+    tracker = BatteryTracker()
     try:
         while True:
             doc = None if args.direct else _service_status(cfg)
@@ -100,7 +104,18 @@ def cmd_status(args: argparse.Namespace) -> int:
                     ups.open()
                 st = read_status(ups)
                 state = "ON BATTERY" if st.on_battery else "AC OK"
-                doc = {"updated": st.timestamp.isoformat(timespec="seconds"), "state": state, "status": st.to_dict()}
+                percent = tracker.percent(st)
+                battery = {
+                    "percent": percent,
+                    "runtime_minutes": runtime_minutes(percent, st, cfg.battery),
+                    "text": tracker.describe(st, cfg.battery),
+                }
+                doc = {
+                    "updated": st.timestamp.isoformat(timespec="seconds"),
+                    "state": state,
+                    "battery": battery,
+                    "status": st.to_dict(),
+                }
                 text = _render(doc, "read from the UPS")
             if args.watch:
                 os.system("cls" if os.name == "nt" else "clear")

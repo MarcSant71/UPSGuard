@@ -85,7 +85,7 @@ def test_read_status_skips_qfs_without_fault() -> None:
     ups = FakeUps({"QGS": QGS, "QBV": QBV, "QWS": QWS, "QMOD": QMOD, "QFS": "(14 1 2"})
     st = read_status(ups)
     assert "QFS" not in ups.sent  # QFS answers a made-up record when there is no fault
-    assert st.battery_capacity == 100 and st.runtime_minutes == 314
+    assert st.ups_capacity == 100 and st.ups_runtime_minutes == 314
     assert st.mode == "L" and not st.on_battery and st.fault is None
     assert st.errors == ()
 
@@ -99,7 +99,7 @@ def test_read_status_reads_qfs_on_fault() -> None:
 
 def test_read_status_tolerates_missing_optional_replies() -> None:
     st = read_status(FakeUps({"QGS": QGS}))
-    assert st.battery_capacity is None and st.mode is None
+    assert st.ups_capacity is None and st.mode is None
     assert len(st.errors) == 3
 
 

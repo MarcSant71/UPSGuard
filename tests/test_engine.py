@@ -75,9 +75,34 @@ def test_shutdown_after_two_minutes_on_battery(cfg: Config) -> None:
 
 def test_shutdown_at_minimum_capacity(cfg: Config) -> None:
     engine = started(cfg)
-    events = run(engine, [(5, status(5, on_battery=True, capacity=21)), (10, status(10, on_battery=True, capacity=20))])
+    # 11.60 V/battery is ~21 %, 11.55 V ~19 % (the UPS's own capacity figure is ignored)
+    events = run(
+        engine,
+        [(5, status(5, on_battery=True, battery_v=69.6, capacity=90)),
+         (10, status(10, on_battery=True, battery_v=69.3, capacity=90))],
+    )  # fmt: skip
     assert kinds(events) == [Kind.POWER_FAIL, Kind.SHUTDOWN]
-    assert events[1].reason == "battery at 20%"
+    assert events[1].reason == "battery at ~19%"
+
+
+def test_ups_capacity_figure_does_not_shut_down(cfg: Config) -> None:
+    """Today's outage: the UPS said 71 % after 45 s while the battery was full."""
+    engine = started(cfg)
+    events = run(engine, [(t, status(t, on_battery=True, capacity=10)) for t in range(5, 30, 5)])
+    assert kinds(events) == [Kind.POWER_FAIL]
+    assert "battery ~100% (12.72 V/battery)" in events[0].message
+
+
+def test_messages_follow_the_charge_through_an_outage(cfg: Config) -> None:
+    engine = started(cfg)
+    run(engine, [(5, status(5, on_battery=True)), (10, status(10, on_battery=True))])
+    run(engine, [(15, status(15, on_battery=True, battery_v=73.2))])  # ~12.2 V/battery, ~60 %
+    events = run(engine, [(20, status(20, battery_v=83.1)), (25, status(25, battery_v=83.1))])
+    assert kinds(events) == [Kind.POWER_RESTORED]
+    assert "battery charging (~60% at the end of the outage)" in events[0].message
+    assert engine.battery_estimate()["percent"] == 60
+    run(engine, [(30, status(30))])  # back to float voltage
+    assert engine.battery_estimate()["percent"] == 100
 
 
 def test_low_battery_flag_shuts_down_at_once(cfg: Config) -> None:

@@ -267,6 +267,11 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return 2
+    except PermissionError as exc:
+        # C:\ProgramData\UPSGuard\config.toml holds the Telegram token: administrators only.
+        print(f"{exc.filename or exc}: only an administrator can read it; run this as an administrator",
+              file=sys.stderr)  # fmt: skip
+        return 2
 
 
 if __name__ == "__main__":

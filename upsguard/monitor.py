@@ -18,6 +18,24 @@ from .transport import TransportError, UpsHid
 log = logging.getLogger(__name__)
 
 
+SECRET_SETTINGS = {"telegram.bot_token"}
+
+
+def changed_settings(old: Config, new: Config) -> list[str]:
+    """'section.key old -> new' for each difference; secrets show only that they changed."""
+    from dataclasses import fields
+
+    out: list[str] = []
+    for section in fields(old):
+        a, b = getattr(old, section.name), getattr(new, section.name)
+        for item in fields(a):
+            before, after = getattr(a, item.name), getattr(b, item.name)
+            if before != after:
+                name = f"{section.name}.{item.name}"
+                out.append(f"{name} changed" if name in SECRET_SETTINGS else f"{name} {before!r} -> {after!r}")
+    return out
+
+
 class Monitor:
     def __init__(self, cfg: Config, ups: UpsHid | None = None, actions: ShutdownActions | None = None) -> None:
         self.cfg = cfg
@@ -28,6 +46,46 @@ class Monitor:
         self.recorder = Recorder(cfg.data_dir, cfg.log.history_interval)
         self.actions = actions or ShutdownActions(cfg)
         self._open = False
+        self._pending: Config | None = None
+        self._lock = threading.Lock()
+        # Set by whoever stops the monitor (the service on a Windows shutdown, for example).
+        self.stop_reason = "monitor stopped"
+        self.flush_timeout = 20.0  # seconds to send the last Telegram messages when stopping
+
+    def request_reload(self, cfg: Config) -> None:
+        """Apply ``cfg`` before the next poll (thread safe)."""
+        with self._lock:
+            self._pending = cfg
+
+    def _apply_pending(self, now: dt.datetime) -> None:
+        with self._lock:
+            cfg, self._pending = self._pending, None
+        if cfg is None:
+            return
+        if cfg.data_dir != self.cfg.data_dir:
+            log.warning("log.data_dir changed: takes effect after a restart")
+            cfg.log.data_dir = self.cfg.log.data_dir
+        changes = changed_settings(self.cfg, cfg)
+        self.cfg = cfg
+        self.engine.cfg = cfg
+        self.engine._schedule_heartbeat(now)
+        self.actions.cfg = cfg
+        self.desktop.settings = cfg.desktop
+        self.recorder.history_interval = cfg.log.history_interval
+        self.telegram.settings = cfg.telegram
+        self.telegram.start()  # no-op if already running or still not configured
+        log.info("configuration reloaded: %s", ", ".join(changes) or "no changes")
+        self._log_settings()
+
+    def _log_settings(self) -> None:
+        sd = self.cfg.shutdown
+        log.info(
+            "poll every %ss; PC shutdown after %s min on battery or at %s%%%s; script: %s",
+            self.cfg.ups.poll_interval, sd.on_battery_minutes, sd.min_battery_percent,
+            "" if sd.enabled else " (DRY RUN)", sd.nas_script or "none",
+        )  # fmt: skip
+        if not self.cfg.telegram.enabled:
+            log.warning("Telegram not configured: no messages will be sent")
 
     def poll(self) -> UpsStatus | None:
         try:
@@ -66,15 +124,8 @@ class Monitor:
                 self.desktop.notify(message)
 
     def run(self, stop: threading.Event) -> None:
-        interval = self.cfg.ups.poll_interval
-        log.info(
-            "UPSGuard starting: poll every %ss, shutdown after %s min on battery or at %s%%",
-            interval, self.cfg.shutdown.on_battery_minutes, self.cfg.shutdown.min_battery_percent,
-        )  # fmt: skip
-        if not self.cfg.telegram.enabled:
-            log.warning("Telegram not configured: no messages will be sent")
-        if self.actions.dry_run:
-            log.warning("shutdown.enabled = false: shutdown actions are only logged (dry run)")
+        log.info("UPSGuard starting")
+        self._log_settings()
         self.telegram.start()
         try:
             status = self.poll()
@@ -82,9 +133,10 @@ class Monitor:
             events = self.engine.start(now, status)
             self.dispatch(events)
             self.recorder.record(now, self.engine.state, status, events, self.engine.battery_estimate())
-            next_at = time.monotonic() + interval
+            next_at = time.monotonic() + self.cfg.ups.poll_interval
             while not stop.wait(max(0.0, next_at - time.monotonic())):
-                next_at += interval
+                self._apply_pending(dt.datetime.now())
+                next_at += self.cfg.ups.poll_interval
                 status = self.poll()
                 now = dt.datetime.now()
                 events = self.engine.update(now, status)
@@ -93,9 +145,9 @@ class Monitor:
                 if time.monotonic() > next_at:  # a slow poll: don't try to catch up
                     next_at = time.monotonic()
         finally:
-            self.dispatch(self.engine.stop(dt.datetime.now()))
+            self.dispatch(self.engine.stop(dt.datetime.now(), self.stop_reason))
             self._close()
-            self.telegram.close()
+            self.telegram.close(self.flush_timeout)
             log.info("UPSGuard stopped")
 
     def _close(self) -> None:

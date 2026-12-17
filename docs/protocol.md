@@ -75,7 +75,8 @@ Both the Voltronic (`PI01`) and the Megatec Q1 families answer. Voltronic gives 
 Status bits, left to right, as NUT's `nutdrv_qx_voltronic.c` reads them: 0–1 UPS type
 (`10` = online), 2 utility fail, 3 battery low, 4 bypass/boost/buck active, 5 UPS fault
 (only then is `QFS` meaningful), 6 unknown, 7 test in progress, 8 shutdown active,
-9 beeper, 10–11 unknown. **To be confirmed with a real outage in stage 3.**
+9 beeper, 10–11 unknown. Confirmed on two real outages (2026-12-17): bit 2 went to 1
+while on battery (input 0 V, `QMOD` = `B`) and back to 0 on line.
 
 `QWS` warning bits and `QFS` fault codes are decoded with NUT's tables (`upsguard/status.py`).
 `QMOD` modes: `L` line, `B` battery, `Y` bypass, `F` fault, `S` standby, `T` battery test,

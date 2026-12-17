@@ -45,26 +45,46 @@ class _IPv4HTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
-def send_telegram(settings: TelegramSettings, text: str) -> None:
-    """One attempt. Raises TelegramError (retryable for network errors and HTTP 429/5xx)."""
-    body = json.dumps({"chat_id": settings.chat_id, "text": text}).encode("utf-8")
-    conn = _IPv4HTTPSConnection("api.telegram.org", timeout=settings.timeout, context=ssl.create_default_context())
+def _telegram_call(token: str, method: str, payload: dict, timeout: float) -> dict:
+    """One Bot API call. Raises TelegramError (retryable for network errors and HTTP 429/5xx)."""
+    body = json.dumps(payload).encode("utf-8")
+    conn = _IPv4HTTPSConnection("api.telegram.org", timeout=timeout, context=ssl.create_default_context())
     try:
-        conn.request(
-            "POST",
-            f"/bot{settings.bot_token}/sendMessage",
-            body=body,
-            headers={"Content-Type": "application/json"},
-        )
+        conn.request("POST", f"/bot{token}/{method}", body=body, headers={"Content-Type": "application/json"})
         resp = conn.getresponse()
-        payload = resp.read()
+        data = resp.read()
     except (OSError, http.client.HTTPException) as exc:
         raise TelegramError(f"network error: {exc}", retryable=True) from exc
     finally:
         conn.close()
     if resp.status != 200:
-        detail = payload[:200].decode("utf-8", errors="replace")
+        detail = data[:200].decode("utf-8", errors="replace")
         raise TelegramError(f"HTTP {resp.status}: {detail}", retryable=resp.status == 429 or resp.status >= 500)
+    try:
+        return json.loads(data)
+    except ValueError as exc:
+        raise TelegramError(f"unexpected reply: {exc}", retryable=True) from exc
+
+
+def send_telegram(settings: TelegramSettings, text: str) -> None:
+    """One attempt. Raises TelegramError (retryable for network errors and HTTP 429/5xx)."""
+    _telegram_call(settings.bot_token, "sendMessage", {"chat_id": settings.chat_id, "text": text}, settings.timeout)
+
+
+def detect_chats(token: str, timeout: float = 15.0) -> list[tuple[str, str]]:
+    """Chats that recently wrote to the bot (e.g. sent /start), newest first: [(chat id, name)].
+    Saves the user from reading getUpdates by hand."""
+    reply = _telegram_call(token, "getUpdates", {"allowed_updates": ["message"]}, timeout)
+    chats: dict[str, str] = {}
+    for update in reversed(reply.get("result", [])):
+        chat = (update.get("message") or update.get("channel_post") or {}).get("chat") or {}
+        if "id" not in chat:
+            continue
+        name = chat.get("title") or " ".join(filter(None, [chat.get("first_name"), chat.get("last_name")]))
+        if chat.get("username"):
+            name = f"{name} (@{chat['username']})" if name else f"@{chat['username']}"
+        chats.setdefault(str(chat["id"]), name or str(chat["id"]))
+    return list(chats.items())
 
 
 class TelegramNotifier:

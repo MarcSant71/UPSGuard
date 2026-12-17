@@ -1,5 +1,6 @@
-# UPSGuard - Python dependencies (Python 3.10+)
+# UPSGuard - Python dependencies (Python 3.10+; developed on 3.12)
 #     pip install -r requirements.txt
 
 hidapi>=0.14
 tomli>=2.0; python_version < "3.11"
+pywin32>=306; sys_platform == "win32"   # Windows service, permissions

@@ -28,6 +28,9 @@ def _system32(exe: str) -> str:
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 Spawner = Callable[..., "subprocess.Popen[str]"]
+# Returns why a script must not run, or None. The service passes winsec.script_problem: it runs
+# as SYSTEM, so a script that ordinary users can change would give them SYSTEM rights.
+ScriptCheck = Callable[[str], "str | None"]
 
 
 class ShutdownActions:
@@ -36,8 +39,10 @@ class ShutdownActions:
         cfg: Config,
         run: Runner = subprocess.run,
         spawn: Spawner = subprocess.Popen,
+        check_script: ScriptCheck | None = None,
     ) -> None:
         self.cfg = cfg
+        self._check_script = check_script
         self._run = run
         self._spawn = spawn
         self.nas_script_started = False
@@ -57,7 +62,11 @@ class ShutdownActions:
             log.warning("DRY RUN: would shut Windows down in %ss (%s)", self.cfg.shutdown.warning_seconds, reason)
             return problems
         if script:
-            if self._start_script(script):
+            refused = self._check_script(script) if self._check_script else None
+            if refused:
+                log.error("script NOT run: %s", refused)
+                problems.append(f"script not run: {refused}")
+            elif self._start_script(script):
                 self.nas_script_started = True
             else:
                 problems.append(f"could not run {script}")

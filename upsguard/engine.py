@@ -160,8 +160,8 @@ class Engine:
             "text": self.battery_tracker.describe(status, self.cfg.battery),
         }
 
-    def stop(self, now: dt.datetime) -> list[Event]:
-        return [Event(Kind.STOPPED, now, "Shutting down - monitor stopped")]
+    def stop(self, now: dt.datetime, reason: str = "monitor stopped") -> list[Event]:
+        return [Event(Kind.STOPPED, now, f"Shutting down - {reason}")]
 
     def update(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
         events: list[Event] = []

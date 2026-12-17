@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__
+from . import __version__, service
 from .battery import BatteryTracker, runtime_minutes
 from .config import Config, ConfigError, load
 from .monitor import Monitor
@@ -29,6 +29,13 @@ def _load_config(args: argparse.Namespace) -> Config:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    if service.state() in ("running", "starting") and not args.force:
+        print(
+            "the UPSGuard service is already monitoring the UPS; two monitors would both act on a\n"
+            "power failure. Stop the service first, or pass --force.",
+            file=sys.stderr,
+        )
+        return 1
     cfg = _load_config(args)
     setup_logging(cfg.data_dir, args.verbose)
     stop = threading.Event()
@@ -90,7 +97,11 @@ def _service_status(cfg: Config) -> dict | None:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    cfg = _load_config(args)
+    try:
+        cfg = _load_config(args)
+    except PermissionError:
+        # The service's config is readable by administrators only; status.json is not.
+        cfg = Config()
     ups: UpsHid | None = None
     tracker = BatteryTracker()
     try:
@@ -153,6 +164,55 @@ def cmd_test_notify(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def _relaunch_elevated(arguments: list[str]) -> bool:
+    """Start this program again as an administrator (Windows shows the UAC prompt)."""
+    import ctypes
+    import subprocess
+
+    command = service.gui_command() + arguments
+    cwd = None if getattr(sys, "frozen", False) else str(Path(__file__).resolve().parent.parent)
+    result = ctypes.windll.shell32.ShellExecuteW(
+        None, "runas", command[0], subprocess.list2cmdline(command[1:]), cwd, 1
+    )
+    return result > 32  # 5 (access denied) when the user says No
+
+
+def cmd_settings(args: argparse.Namespace) -> int:
+    from .config import DEFAULT_CONFIG_PATH
+
+    path = Path(args.config) if args.config else DEFAULT_CONFIG_PATH
+    if args.config is None and not service.is_admin():
+        if _relaunch_elevated(["settings"]):
+            return 0
+        print("the settings can only be changed by an administrator", file=sys.stderr)
+        return 1
+    from .settings_gui import run
+
+    return run(path)
+
+
+def cmd_service(args: argparse.Namespace) -> int:
+    try:
+        if args.action == "install":
+            for line in service.install(Path(args.config_from) if args.config_from else None, not args.no_start):
+                print(line)
+        elif args.action == "remove":
+            for line in service.remove():
+                print(line)
+        elif args.action == "reload":
+            service.reload()
+            print("configuration reload requested; see upsguard.log")
+        else:
+            print(f"UPSGuard service: {service.state() or 'not installed'}")
+    except (service.ServiceError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # noqa: BLE001 - pywintypes.error is not an OSError
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="upsguard", description="UPS monitor for Voltronic/Megatec units")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -165,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run", help="monitor in the foreground (Ctrl+C stops)")
     common(p)
     p.add_argument("-v", "--verbose", action="store_true")
+    p.add_argument("--force", action="store_true", help="run even if the service is running")
     p.set_defaults(func=cmd_run)
 
     p = sub.add_parser("status", help="show the UPS status")
@@ -176,6 +237,20 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("test-notify", help="send a test Telegram message and desktop pop-up")
     common(p)
     p.set_defaults(func=cmd_test_notify)
+
+    p = sub.add_parser("service", help="install, remove or reload the Windows service (administrator)")
+    p.add_argument("action", choices=["install", "remove", "reload", "status"])
+    p.add_argument("--config-from", help="install: copy this config file to C:\\ProgramData\\UPSGuard")
+    p.add_argument("--no-start", action="store_true", help="install: do not start the service")
+    p.set_defaults(func=cmd_service)
+
+    p = sub.add_parser("settings", help="open the settings window (asks for administrator rights)")
+    p.add_argument("--config", help="edit this file instead of the service's (no elevation)")
+    p.set_defaults(func=cmd_settings)
+
+    # Used by Windows to start the service; not meant to be run by hand.
+    p = sub.add_parser("service-host")
+    p.set_defaults(func=lambda _args: service.host())
 
     args = parser.parse_args(argv)
     try:

@@ -7,6 +7,7 @@ import datetime as dt
 import json
 import logging
 import logging.handlers
+import sys
 import os
 from pathlib import Path
 
@@ -22,13 +23,16 @@ HISTORY_FIELDS = [
 ]  # fmt: skip
 
 
-def setup_logging(data_dir: Path | None, verbose: bool = False) -> None:
+def setup_logging(data_dir: Path | None, verbose: bool = False, console: bool = True) -> None:
+    """Log to the console (unless ``console`` is false: a service has none) and to
+    ``data_dir/upsguard.log``."""
     root = logging.getLogger()
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")
-    console = logging.StreamHandler()
-    console.setFormatter(fmt)
-    root.addHandler(console)
+    if console and sys.stderr is not None:
+        handler = logging.StreamHandler()
+        handler.setFormatter(fmt)
+        root.addHandler(handler)
     if data_dir is not None:
         data_dir.mkdir(parents=True, exist_ok=True)
         file = logging.handlers.RotatingFileHandler(

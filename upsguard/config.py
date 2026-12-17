@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 import re
 import sys
@@ -164,3 +165,46 @@ def load(path: Path | None = None) -> Config:
         raise ConfigError(f"config file not found: {target}")
     validate(cfg)
     return cfg
+
+
+# -- writing -------------------------------------------------------------------------------
+
+_HEADER = """\
+# UPSGuard configuration, written by the UPSGuard settings window.
+# Edit it as an administrator and run "upsguard service reload", or use the window.
+# Every option is explained in config.example.toml.
+"""
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    text = str(value)
+    if "'" not in text and "\n" not in text:
+        return f"'{text}'"  # literal string: Windows paths need no escaping
+    return json.dumps(text, ensure_ascii=False)  # a JSON string is a valid TOML basic string
+
+
+def dumps(cfg: Config) -> str:
+    lines = [_HEADER]
+    for section in fields(cfg):
+        lines.append(f"\n[{section.name}]")
+        for item in fields(getattr(cfg, section.name)):
+            lines.append(f"{item.name} = {_toml_value(getattr(getattr(cfg, section.name), item.name))}")
+    return "\n".join(lines) + "\n"
+
+
+def save(cfg: Config, path: Path = DEFAULT_CONFIG_PATH) -> None:
+    """Validate, write to a temporary file, read it back, then replace ``path`` in one step
+    (a power cut mid-write never leaves a half-written config)."""
+    validate(cfg)
+    tmp = path.with_name(path.name + ".new")
+    tmp.write_text(dumps(cfg), encoding="utf-8")
+    try:
+        if load(tmp) != cfg:
+            raise ConfigError("the written configuration does not read back the same")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)

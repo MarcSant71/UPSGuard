@@ -9,7 +9,13 @@ ENTRY = os.path.join(ROOT, "packaging", "entry.py")
 
 
 def analysis():
-    return Analysis([ENTRY], pathex=[ROOT], hiddenimports=["win32timezone"], excludes=["pytest"])
+    return Analysis(
+        [ENTRY],
+        pathex=[ROOT],
+        hiddenimports=["win32timezone", "upsguard.tray"],
+        datas=[(os.path.join(ROOT, "upsguard", "assets", "*.ico"), "upsguard/assets")],
+        excludes=["pytest"],
+    )
 
 
 cli = analysis()

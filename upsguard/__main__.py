@@ -191,6 +191,12 @@ def cmd_settings(args: argparse.Namespace) -> int:
     return run(path)
 
 
+def cmd_tray(args: argparse.Namespace) -> int:
+    from .tray import run
+
+    return run()
+
+
 def cmd_service(args: argparse.Namespace) -> int:
     try:
         if args.action == "install":
@@ -247,6 +253,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("settings", help="open the settings window (asks for administrator rights)")
     p.add_argument("--config", help="edit this file instead of the service's (no elevation)")
     p.set_defaults(func=cmd_settings)
+
+    p = sub.add_parser("tray", help="show the status icon in the notification area")
+    p.set_defaults(func=cmd_tray)
 
     # Used by Windows to start the service; not meant to be run by hand.
     p = sub.add_parser("service-host")

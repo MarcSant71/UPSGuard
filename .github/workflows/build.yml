@@ -1,0 +1,45 @@
+# Builds the Windows installer on GitHub's servers, from the code in this repository:
+# tests, PyInstaller and Inno Setup, the same steps as packaging\build.ps1 on a PC.
+# The installer is kept as a downloadable artifact of the run (Actions tab).
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python environment (.venv, as build.ps1 expects)
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python -m pip install --upgrade pip
+          .\.venv\Scripts\python -m pip install -r requirements-dev.txt
+
+      - name: Inno Setup 6
+        run: choco install innosetup --yes --no-progress
+
+      - name: Tests, PyInstaller and installer
+        run: .\packaging\build.ps1
+
+      - name: Installer SHA-256
+        run: Get-FileHash dist\UPSGuard-Setup-*.exe -Algorithm SHA256 | Format-List Path, Hash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UPSGuard-Setup
+          path: dist/UPSGuard-Setup-*.exe
+          if-no-files-found: error

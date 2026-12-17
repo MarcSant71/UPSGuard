@@ -42,6 +42,13 @@ CloseApplications=no
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; The first window: plain wording instead of Inno's "idioma pra usar durante a instalação".
+brazilianportuguese.SelectLanguageTitle=Instalação do UPSGuard
+brazilianportuguese.SelectLanguageLabel=Selecione o Idioma:
+english.SelectLanguageTitle=UPSGuard Setup
+english.SelectLanguageLabel=Select the language:
+
 [CustomMessages]
 brazilianportuguese.InstallingService=Instalando e iniciando o serviço UPSGuard...
 english.InstallingService=Installing and starting the UPSGuard service...
@@ -85,6 +92,11 @@ Filename: "{app}\upsguardw.exe"; Parameters: "settings"; Description: "{cm:OpenS
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM upsguardw.exe"; Flags: runhidden waituntilterminated; RunOnceId: "StopTray"
 Filename: "{app}\upsguard.exe"; Parameters: "service remove"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveService"
+
+[UninstallDelete]
+; Files the program created itself (e.g. Python caches); then the folder, so nothing is left behind.
+Type: filesandordirs; Name: "{app}\_internal"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 procedure StopRunningCopies();

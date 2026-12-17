@@ -139,13 +139,20 @@ class SettingsWindow:
         bottom.pack(fill="x")
         self.state_label = ttk.Label(bottom, text="")
         self.state_label.pack(side="left")
-        ttk.Button(bottom, text=tr("cancel"), command=self.close).pack(side="right")
-        ttk.Button(bottom, text=tr("save"), command=self.save).pack(side="right", padx=(0, 6))
+        # Windows' usual order: OK, Cancel, Apply. Apply is greyed out until something changes.
+        self.apply_button = ttk.Button(bottom, text=tr("apply"), command=self.apply, state="disabled")
+        self.apply_button.pack(side="right")
+        ttk.Button(bottom, text=tr("cancel"), command=self.close).pack(side="right", padx=(0, 6))
+        ttk.Button(bottom, text=tr("ok"), command=self.ok, default="active").pack(side="right", padx=(0, 6))
         self._refresh_state()
 
         self._set_form(config_to_form(self.base))
         self.saved_form = self._form()
+        for var in self.vars.values():
+            var.trace_add("write", lambda *_: self._update_apply())
         root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<Return>", lambda _e: self.ok())
+        root.bind("<Escape>", lambda _e: self.close())
         root.after(100, self._poll_results)
         if self.load_error:
             messagebox.showerror(tr("error"), self.load_error, parent=root)
@@ -275,11 +282,23 @@ class SettingsWindow:
 
     # -- actions ------------------------------------------------------------------------
 
-    def save(self) -> None:
+    @property
+    def _is_service_config(self) -> bool:
+        """Editing the service's own config.toml (not a test copy opened with --config)."""
+        return self.path.resolve() == DEFAULT_CONFIG_PATH.resolve()
+
+    def _dirty(self) -> bool:
+        return self._form() != self.saved_form
+
+    def _update_apply(self) -> None:
+        self.apply_button.configure(state="normal" if self._dirty() else "disabled")
+
+    def _save(self) -> bool:
+        """Validate, write and hand the settings to the service. False (after showing why) if not."""
         try:
             cfg = form_to_config(self._form(), self.base)
             save(cfg, self.path)
-            if self.path.resolve() == DEFAULT_CONFIG_PATH.resolve():
+            if self._is_service_config:
                 # The service's file holds the token: administrators only. Another file (a
                 # test copy opened with --config) keeps the permissions it had.
                 from .winsec import protect_secret_file
@@ -287,24 +306,34 @@ class SettingsWindow:
                 protect_secret_file(self.path)
         except (ConfigError, OSError) as exc:
             messagebox.showerror(tr("error"), str(exc), parent=self.root)
-            return
+            return False
         self.base = cfg
         self.saved_form = self._form()
-        if service.state() == "running":
+        self._update_apply()
+        if self._is_service_config and service.state() == "running":
             try:
                 service.reload()
-                text = tr("saved_reloaded")
             except Exception as exc:  # noqa: BLE001 - pywintypes.error
-                text = f"{tr('saved')}\n{exc}"
-        else:
-            text = tr("saved_not_running")
+                messagebox.showwarning(tr("title"), f"{tr('saved')}\n{exc}", parent=self.root)
         self._refresh_state()
-        messagebox.showinfo(tr("title"), text, parent=self.root)
+        return True
+
+    def apply(self) -> None:
+        if self._dirty() and self._save():
+            self.state_label.configure(text=self._applied_text())
+
+    def ok(self) -> None:
+        if not self._dirty() or self._save():
+            self.root.destroy()
 
     def close(self) -> None:
-        if self._form() != self.saved_form and not messagebox.askyesno(tr("title"), tr("unsaved"), parent=self.root):
-            return
+        """Cancel / X / Esc: close without saving, as Windows dialogs do."""
         self.root.destroy()
+
+    def _applied_text(self) -> str:
+        if not self._is_service_config:
+            return tr("saved")
+        return tr("saved_reloaded") if service.state() == "running" else tr("saved_not_running")
 
     def _in_background(self, work: Callable[[], str], ok_title: str) -> None:
         """Run ``work`` (network) off the UI thread; show its text, or its error."""

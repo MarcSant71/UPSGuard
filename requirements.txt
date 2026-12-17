@@ -1,0 +1,4 @@
+# UPSGuard - Python dependencies (Python 3.10+)
+#     pip install -r requirements.txt
+
+hidapi>=0.14

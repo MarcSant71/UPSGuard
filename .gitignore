@@ -1,0 +1,28 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python cache & build output
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Local logs and probe outputs
+logs/
+*.log
+
+# Local config (holds the Telegram token)
+config.toml
+
+# Private hand-over notes (local paths, hosts, accounts)
+*BRIEFING*.md
+
+# OS / IDE
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/

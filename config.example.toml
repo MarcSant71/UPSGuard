@@ -21,8 +21,8 @@ enabled = false
 # The UPS itself is never turned off: other equipment may stay on it.
 
 [battery]
-# The UPS reports how many 12 V batteries it has, not their size. Used to estimate the
-# runtime (the UPS's own charge % and runtime figures are unreliable).
+# Used only to estimate the runtime when the UPS gives none (normally the UPS's own runtime
+# figure is shown, as in ViewPower). The UPS reports how many 12 V batteries it has, not their size.
 capacity_ah = 9.0        # TS Shara UPS Senno VT 3000 (online): 6 x 12 V 9 Ah
 rated_watts = 2700       # 3000 VA x power factor 0.9
 

@@ -271,8 +271,8 @@ def parse_battery_count(reply: str) -> int | None:
 
 
 # Resting voltage of one 12 V lead-acid (VRLA) battery -> state of charge (%).
-# The UPS's own capacity figure jumps around (99 -> 71 % in 45 s at 4 % load while only
-# ~0.2 % of the charge was used), so UPSGuard estimates it from the voltage instead.
+# Used on battery (and for the shutdown decision); on line the charger's voltage hides the
+# charge, and the UPS's own capacity figure is shown instead (see battery.py).
 # Under load the voltage sags, so the estimate errs low (on the safe side) at high load.
 SOC_TABLE = [
     (10.50, 0),
@@ -403,7 +403,7 @@ class UpsStatus:
             "battery_voltage": g.battery_voltage,
             "battery_state": self.battery_state,
             "battery_percent": self.battery_percent,  # UPSGuard's estimate (on battery only)
-            "ups_capacity": self.ups_capacity,  # what the UPS reports (unreliable)
+            "ups_capacity": self.ups_capacity,  # what the UPS reports (shown on line)
             "ups_runtime_minutes": self.ups_runtime_minutes,
             "temperature": g.temperature,
             "ups_type": g.ups_type,

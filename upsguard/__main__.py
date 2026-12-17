@@ -76,8 +76,7 @@ def _render(doc: dict, source: str) -> str:
         f"Load      {_fmt(s['load_percent'], ' %')}",
         f"Battery   {(doc.get('battery') or {}).get('text', '-').removeprefix('battery ')}"
         f"{'  LOW' if s['battery_low'] else ''}",
-        f"          {_fmt(s['battery_voltage'], ' V')} bank; the UPS itself says {_fmt(s['ups_capacity'], ' %')}"
-        f" and ~{_fmt(s['ups_runtime_minutes'], ' min')} (unreliable)",
+        f"          {_fmt(s['battery_voltage'], ' V')} bank",
         f"Temp      {_fmt(s['temperature'], ' °C')}",
         f"Warnings  {'; '.join(s['warnings']) or 'none'}",
     ]
@@ -116,6 +115,7 @@ def cmd_status(args: argparse.Namespace) -> int:
                     ups.open()
                 st = read_status(ups)
                 state = "ON BATTERY" if st.on_battery else "AC OK"
+                tracker.observe(st)
                 percent = tracker.percent(st)
                 battery = {
                     "percent": percent,
@@ -160,7 +160,7 @@ def cmd_test_notify(args: argparse.Namespace) -> int:
     else:
         print("telegram: not configured (telegram.bot_token / telegram.chat_id)")
     if cfg.desktop.enabled:
-        DesktopNotifier(cfg.desktop).notify(text, urgent=False)
+        DesktopNotifier(cfg.desktop).notify(text, info=True)
         print("desktop: pop-up requested")
     return 0 if ok else 1
 

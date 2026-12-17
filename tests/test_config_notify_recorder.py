@@ -128,3 +128,69 @@ def test_history_with_old_columns_is_not_mixed(tmp_path: Path) -> None:
     rec.record(at(0), "ONLINE", status(0), [])
     assert rec.history_path(at(0)).name == f"history-{at(0):%Y-%m}-2.csv"
     assert old.read_text(encoding="utf-8").count("\n") == 2  # untouched
+
+
+def test_status_swap_retries_while_the_file_is_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tray reading status.json at the wrong instant made the swap fail and the service crash."""
+    import os
+
+    from upsguard import recorder as recorder_module
+
+    real_replace = os.replace
+    calls = []
+
+    def busy_twice(src, dst):  # noqa: ANN001
+        calls.append(src)
+        if len(calls) <= 2:
+            raise PermissionError(5, "Access is denied")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(recorder_module.os, "replace", busy_twice)
+    monkeypatch.setattr(recorder_module, "REPLACE_PAUSE", 0)
+    rec = Recorder(tmp_path, history_interval=60)
+    rec.write_status(at(0), "ONLINE", status(0))
+    assert len(calls) == 3 and (tmp_path / "status.json").exists()
+
+
+def test_monitor_keeps_running_when_files_cannot_be_written(tmp_path: Path) -> None:
+    import threading
+
+    from upsguard.monitor import Monitor
+
+    cfg = Config()
+    cfg.log.data_dir = str(tmp_path)
+    monitor = Monitor(cfg)
+    monitor.poll = lambda: status(0)  # type: ignore[method-assign]
+
+    def denied(*args, **kwargs):  # noqa: ANN002, ANN003
+        raise PermissionError(5, "Access is denied")
+
+    monitor.recorder.record = denied  # type: ignore[method-assign]
+    monitor.telegram.notify = lambda message: None  # type: ignore[method-assign]
+    monitor.desktop.notify = lambda *args, **kwargs: None  # type: ignore[method-assign]
+    cfg.ups.poll_interval = 0.01
+    stop = threading.Event()
+    timer = threading.Timer(0.1, stop.set)
+    timer.start()
+    monitor.run(stop)  # returns normally: no exception
+    assert monitor.stop_reason == ""
+
+
+def test_recent_loads_from_the_history(tmp_path: Path) -> None:
+    """A restarted service starts with the loads of the last 5 minutes."""
+    rec = Recorder(tmp_path, history_interval=60)
+    for minute, load in [(0, 30), (10, 5), (11, 8), (12, 6), (13, 7)]:
+        rec.record(at(minute * 60), "ONLINE", status(minute * 60, load=load), [])
+    assert rec.recent_loads(at(14 * 60)) == [5, 8, 6, 7]  # the 30 % is 14 min old
+    assert rec.recent_loads(at(60 * 60)) == []  # the PC was off for a long time
+    assert Recorder(tmp_path / "empty", history_interval=60).recent_loads(at(0)) == []
+
+
+def test_recent_loads_read_only_the_end_of_a_big_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from upsguard import recorder as recorder_module
+
+    monkeypatch.setattr(recorder_module, "TAIL_BYTES", 600)
+    rec = Recorder(tmp_path, history_interval=60)
+    for minute in range(40):
+        rec.record(at(minute * 60), "ONLINE", status(minute * 60, load=minute % 10), [])
+    assert rec.recent_loads(at(40 * 60)) == [5, 6, 7, 8, 9]

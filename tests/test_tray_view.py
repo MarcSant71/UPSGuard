@@ -27,7 +27,7 @@ def doc(state: str = "ONLINE", age: float = 2, **status: object) -> dict:
 def test_online_is_green_with_battery_and_load() -> None:
     view = make_view(doc(), NOW, "running")
     assert view.icon == "online"
-    assert "2h49m" in view.tooltip and "8%" in view.tooltip
+    assert view.tooltip == "UPS: Mains power (On Line)\nBattery: 100% (~2h49min)\nLoad: 8%"
     assert len(view.tooltip) <= TOOLTIP_MAX
 
 
@@ -55,3 +55,21 @@ def test_status_text_has_the_readings() -> None:
     d = doc()
     text = status_text(make_view(d, NOW, "running"), d)
     assert "112 V" in text and "81.7 V" in text and "13:59:58" in text
+
+
+def test_tooltip_in_portuguese() -> None:
+    from upsguard.i18n import set_language
+
+    set_language("pt")
+    try:
+        view = make_view(doc(), NOW, "running")
+        assert view.tooltip == "UPS: Rede elétrica (On Line)\nBateria: 100% (~2h49min)\nConsumo: 8%"
+        assert make_view(doc(), NOW, "stopped").tooltip == "UPSGuard: Serviço parado"
+    finally:
+        set_language("en")
+
+
+def test_short_runtime() -> None:
+    from upsguard.tray_view import short_runtime
+
+    assert short_runtime(38) == "~38 min" and short_runtime(129) == "~2h09min"

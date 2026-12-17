@@ -38,7 +38,8 @@ DESCRIPTION = (
 PRESHUTDOWN_MS = 30_000  # time Windows gives us to send the last messages when it shuts down
 STARTER_CONFIG = """\
 # UPSGuard configuration. Change it with the UPSGuard settings window, or edit it as an
-# administrator and run "upsguard service reload". Every option: config.example.toml.
+# administrator and run "upsguard service reload". Every option is explained in
+# https://github.com/MarcSant71/UPSGuard/blob/main/config.example.toml
 
 [shutdown]
 enabled = true
@@ -230,6 +231,8 @@ def install(config_from: Path | None = None, start: bool = True) -> list[str]:
                 svc, win32service.SERVICE_CONFIG_FAILURE_ACTIONS,
                 {"ResetPeriod": 86_400, "RebootMsg": None, "Command": None, "Actions": [restart] * 3},
             )  # fmt: skip
+            # Also restart when the service stops with an error, not only when the process dies.
+            win32service.ChangeServiceConfig2(svc, win32service.SERVICE_CONFIG_FAILURE_ACTIONS_FLAG, True)
             if start:
                 win32service.StartService(svc, None)
                 _wait_for(svc, win32service.SERVICE_RUNNING, 20)

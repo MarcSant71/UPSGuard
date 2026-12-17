@@ -75,34 +75,48 @@ def test_shutdown_after_two_minutes_on_battery(cfg: Config) -> None:
 
 def test_shutdown_at_minimum_capacity(cfg: Config) -> None:
     engine = started(cfg)
-    # 11.60 V/battery is ~21 %, 11.55 V ~19 % (the UPS's own capacity figure is ignored)
+    # The UPS's own figure, as ViewPower's "shut down at X %" uses it.
     events = run(
         engine,
-        [(5, status(5, on_battery=True, battery_v=69.6, capacity=90)),
-         (10, status(10, on_battery=True, battery_v=69.3, capacity=90))],
+        [(5, status(5, on_battery=True, capacity=21)),
+         (10, status(10, on_battery=True, capacity=19))],
     )  # fmt: skip
     assert kinds(events) == [Kind.POWER_FAIL, Kind.SHUTDOWN]
-    assert events[1].reason == "battery at ~19%"
+    assert events[1].reason == "battery at 19%"
 
 
-def test_ups_capacity_figure_does_not_shut_down(cfg: Config) -> None:
-    """Today's outage: the UPS said 71 % after 45 s while the battery was full."""
+def test_voltage_used_only_without_the_ups_figure(cfg: Config) -> None:
     engine = started(cfg)
-    events = run(engine, [(t, status(t, on_battery=True, capacity=10)) for t in range(5, 30, 5)])
+    # 11.60 V/battery is ~21 %, 11.55 V ~19 %
+    events = run(
+        engine,
+        [(5, status(5, on_battery=True, battery_v=69.6, capacity=None)),
+         (10, status(10, on_battery=True, battery_v=69.3, capacity=None))],
+    )  # fmt: skip
+    assert kinds(events) == [Kind.POWER_FAIL, Kind.SHUTDOWN]
+    assert events[1].reason == "battery at 19%"
+
+
+def test_voltage_does_not_shut_down_when_the_ups_figure_is_high(cfg: Config) -> None:
+    """As ViewPower: the UPS's figure decides, not the voltage."""
+    engine = started(cfg)
+    low_volts = [(t, status(t, on_battery=True, battery_v=69.3, capacity=80)) for t in range(5, 30, 5)]
+    events = run(engine, low_volts)
     assert kinds(events) == [Kind.POWER_FAIL]
-    assert "battery ~100% (12.72 V/battery)" in events[0].message
+    assert "battery 80% (11.55 V/battery)" in events[0].message
 
 
 def test_messages_follow_the_charge_through_an_outage(cfg: Config) -> None:
     engine = started(cfg)
     run(engine, [(5, status(5, on_battery=True)), (10, status(10, on_battery=True))])
     run(engine, [(15, status(15, on_battery=True, battery_v=73.2))])  # ~12.2 V/battery, ~60 %
-    events = run(engine, [(20, status(20, battery_v=83.1)), (25, status(25, battery_v=83.1))])
+    # On line: the UPS's own figure, as ViewPower shows it.
+    events = run(engine, [(20, status(20, battery_v=83.1, capacity=62)), (25, status(25, battery_v=83.1, capacity=62))])
     assert kinds(events) == [Kind.POWER_RESTORED]
-    assert "battery charging (~60% at the end of the outage)" in events[0].message
-    assert engine.battery_estimate()["percent"] == 60
-    run(engine, [(30, status(30))])  # back to float voltage
-    assert engine.battery_estimate()["percent"] == 100
+    assert "battery 62% (charging)" in events[0].message
+    assert engine.battery_estimate()["percent"] == 62 and engine.battery_estimate()["charging"]
+    run(engine, [(30, status(30, capacity=63))])  # float voltage, the UPS's figure still rising
+    assert engine.battery_estimate()["percent"] == 63 and not engine.battery_estimate()["charging"]
 
 
 def test_low_battery_flag_shuts_down_at_once(cfg: Config) -> None:
@@ -215,9 +229,9 @@ def test_messages_in_portuguese() -> None:
     try:
         engine = Engine(Config())
         started = engine.start(T0, status(0))
-        assert started[0].message.startswith("Monitoramento iniciado (bateria 100% (carregada)")
+        assert started[0].message.startswith("Monitoramento iniciado (bateria 100%, ~")
         events = run(engine, [(1, status(1, on_battery=True)), (6, status(6, on_battery=True))])
-        assert events[0].message.startswith("Falta de energia - usando a bateria (bateria ~")
+        assert events[0].message.startswith("Falta de energia - usando a bateria (bateria 100% (")
         assert "V/bateria" in events[0].message and "carga " in events[0].message
         events = run(engine, [(130, status(130, on_battery=True))])
         assert events[0].kind is Kind.SHUTDOWN and events[0].message.startswith("Desligando o PC - 2m09s em bateria")
@@ -225,3 +239,38 @@ def test_messages_in_portuguese() -> None:
         assert stopped.message == "Monitoramento parado: o Windows está desligando"
     finally:
         set_language("en")
+
+
+def test_popups_in_portuguese() -> None:
+    """Short title and plain sentences; Telegram keeps the detailed message."""
+    from upsguard.i18n import set_language
+
+    set_language("pt")
+    try:
+        engine = Engine(Config())
+        engine.start(T0, status(0, runtime=38))
+        (fail,) = run(engine, [(1, status(1, on_battery=True, runtime=38)), (6, status(6, on_battery=True, runtime=38))])
+        assert fail.popup.title == "UPSGuard - Alerta de Energia" and not fail.popup.info
+        assert fail.popup.text == (
+            "A energia da rede elétrica foi interrompida.\n"
+            "O computador está operando pela bateria do nobreak.\n\n"
+            "Autonomia restante estimada: 38 min."
+        )
+        (shutdown,) = run(engine, [(125, status(125, on_battery=True))])
+        assert shutdown.popup.title == "UPSGuard - Desligando o Computador"
+        assert shutdown.popup.text == (
+            "A energia não voltou após 2 min.\nO computador será desligado em 60 s.\nSalve o seu trabalho."
+        )
+        restored, cancelled = run(engine, [(130, status(130)), (135, status(135))])
+        assert restored.popup.title == "UPSGuard - Energia Restabelecida" and restored.popup.info
+        assert restored.popup.text.startswith("A energia da rede elétrica voltou após 2 min")
+        assert cancelled.popup.title == "UPSGuard - Desligamento Cancelado" and cancelled.popup.info
+    finally:
+        set_language("en")
+
+
+def test_friendly_duration() -> None:
+    from upsguard.engine import friendly_duration, runtime_text
+
+    assert [friendly_duration(s) for s in (35, 120, 125, 3900)] == ["35 s", "2 min", "2 min 5 s", "1 h 05 min"]
+    assert runtime_text(38) == "38 min" and runtime_text(129) == "2h09min"

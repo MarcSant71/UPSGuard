@@ -189,11 +189,12 @@ class DesktopNotifier:
     def __init__(self, settings: DesktopSettings) -> None:
         self.settings = settings
 
-    def notify(self, message: str, urgent: bool = True) -> None:
+    def notify(self, text: str, title: str = "UPSGuard", info: bool = False) -> None:
+        """``info``: good news, shown with the information icon instead of the warning one."""
         if not self.settings.enabled:
             return
-        style = MB_OK | MB_SYSTEMMODAL | MB_SETFOREGROUND | (MB_ICONWARNING if urgent else MB_ICONINFORMATION)
-        title = "UPSGuard"
+        style = MB_OK | MB_SYSTEMMODAL | MB_SETFOREGROUND | (MB_ICONINFORMATION if info else MB_ICONWARNING)
+        message = text
         try:
             if _wts_send_message(title, message, style, self.settings.timeout):
                 return

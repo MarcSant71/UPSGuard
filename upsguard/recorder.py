@@ -7,12 +7,18 @@ import datetime as dt
 import json
 import logging
 import logging.handlers
-import sys
 import os
+import sys
+import time
 from pathlib import Path
 
 from .engine import Event
 from .status import UpsStatus
+
+log = logging.getLogger(__name__)
+
+REPLACE_TRIES = 10  # the tray (or an antivirus) may have status.json open for an instant
+REPLACE_PAUSE = 0.05
 
 HISTORY_FIELDS = [
     "timestamp", "state", "event", "on_battery", "utility_fail", "battery_low", "mode",
@@ -52,6 +58,19 @@ class Recorder:
     @property
     def status_path(self) -> Path:
         return self.data_dir / "status.json"
+
+    def recent_loads(self, now: dt.datetime, minutes: float = 5) -> list[int]:
+        """Loads recorded in the last ``minutes`` (oldest first), so a restarted service does
+        not start without a load history. Reads only the end of the monthly file(s); any
+        problem just means no history."""
+        since = now - dt.timedelta(minutes=minutes)
+        loads: list[tuple[dt.datetime, int]] = []
+        for path in dict.fromkeys((self.history_path(since), self.history_path(now))):
+            try:
+                loads += _tail_loads(path, since, now)
+            except (OSError, ValueError, csv.Error) as exc:
+                log.debug("no recent loads from %s: %s", path, exc)
+        return [load for _, load in sorted(loads)]
 
     def history_path(self, when: dt.datetime) -> Path:
         """Monthly file; a file written with other columns (older version) is left alone."""
@@ -97,7 +116,14 @@ class Recorder:
         }
         tmp = self.status_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.status_path)
+        for attempt in range(REPLACE_TRIES):
+            try:
+                os.replace(tmp, self.status_path)
+                return
+            except PermissionError:  # the file is open elsewhere right now
+                if attempt == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(REPLACE_PAUSE)
 
     def _append(
         self, now: dt.datetime, state: str, status: UpsStatus | None, event: str, battery: dict[str, object] | None
@@ -117,3 +143,31 @@ class Recorder:
             if new:
                 writer.writeheader()
             writer.writerow(row)
+
+
+TAIL_BYTES = 32_768  # ~150 rows: far more than 5 minutes at one row per minute
+
+
+def _tail_loads(path: Path, since: dt.datetime, now: dt.datetime) -> list[tuple[dt.datetime, int]]:
+    if not path.exists():
+        return []
+    with path.open("rb") as f:
+        header = f.readline().decode("utf-8-sig")
+        f.seek(0, os.SEEK_END)
+        size = f.tell()
+        start = max(len(header.encode("utf-8")), size - TAIL_BYTES)
+        f.seek(start)
+        tail = f.read().decode("utf-8", errors="replace")
+    lines = tail.splitlines()
+    if start > len(header.encode("utf-8")) and lines:
+        lines = lines[1:]  # the first line was cut
+    out = []
+    for row in csv.DictReader([header.strip(), *lines]):
+        try:
+            when = dt.datetime.fromisoformat(row["timestamp"])
+            load = int(row["load_percent"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if since <= when <= now:
+            out.append((when, load))
+    return out

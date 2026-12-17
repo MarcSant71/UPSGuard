@@ -23,8 +23,8 @@ replacement: no Java, no Tomcat, no open network ports. [English below](#english
   NAS).
 - **Nunca desliga o nobreak**: o roteador e outros aparelhos ligados nele continuam funcionando
   enquanto houver bateria.
-- **Estima a carga e a autonomia** pela tensão das baterias. A porcentagem que esses nobreaks
-  informam não é confiável (cai de 99 % para 71 % em 45 s com 4 % de carga).
+- **Carga da bateria e autonomia** são as informadas pelo próprio nobreak, como no ViewPower,
+  e o "desligar com X %" usa essa mesma carga.
 - Ícone na bandeja com o estado, e uma tela de configurações.
 
 ### Instalação
@@ -58,8 +58,9 @@ fecha sem salvar. O serviço passa a usar as mudanças na hora, sem reiniciar.
      **token**.
   2. Abra o seu bot novo e envie `/start`.
   3. Cole o token no UPSGuard e clique em **Detectar chat**, depois em **Enviar teste**.
-- **Nobreak:** a capacidade de cada bateria (Ah) e a potência do nobreak (W), usadas na
-  estimativa de autonomia. Os padrões são os do TS Shara UPS Senno VT 3000 (6 × 12 V 9 Ah, 2700 W).
+- **Nobreak:** a capacidade de cada bateria (Ah) e a potência do nobreak (W), usadas só se o
+  nobreak não informar a autonomia. Os padrões são os do TS Shara UPS Senno VT 3000
+  (6 × 12 V 9 Ah, 2700 W).
 
 ### Ícone na bandeja
 
@@ -121,8 +122,8 @@ upsguard settings               abre a tela de configurações
   down).
 - **Never turns the UPS off**: the router and anything else on it stay powered as long as the
   battery lasts.
-- **Estimates the charge and runtime** from the battery voltage. The percentage these UPS units
-  report is unreliable (99 % to 71 % in 45 s at 4 % load).
+- **Battery charge and runtime** are the ones the UPS itself reports, as in ViewPower, and
+  "shut down at X %" uses that same charge.
 - Tray icon with the current state, and a settings window.
 
 ### Installing
@@ -154,8 +155,8 @@ changes at once, without a restart.
      **token**.
   2. Open your new bot and send `/start`.
   3. Paste the token into UPSGuard and click **Detect chat**, then **Send test**.
-- **UPS:** the capacity of each battery (Ah) and the UPS rating (W), used for the runtime
-  estimate. The defaults match the TS Shara UPS Senno VT 3000 (6 × 12 V 9 Ah, 2700 W).
+- **UPS:** the capacity of each battery (Ah) and the UPS rating (W), used only if the UPS gives
+  no runtime. The defaults match the TS Shara UPS Senno VT 3000 (6 × 12 V 9 Ah, 2700 W).
 
 ### Tray icon
 

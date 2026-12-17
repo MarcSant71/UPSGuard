@@ -29,3 +29,6 @@ desktop.ini
 
 # Local monitor data (dev runs)
 data/
+
+# Third-party installers kept for reference (never published)
+outros/

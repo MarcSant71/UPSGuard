@@ -73,11 +73,13 @@ english.RemoveData=Also delete UPSGuard's settings, log and history?%n%n(C:\Prog
 [InstallDelete]
 ; Libraries of an older version must not linger next to the new ones.
 Type: filesandordirs; Name: "{app}\_internal"
+; Shipped up to 0.1.2; both are on GitHub. The settings window is the way to configure, and
+; the real configuration is C:\ProgramData\UPSGuard\config.toml.
+Type: files; Name: "{app}\config.example.toml"
+Type: files; Name: "{app}\README.md"
 
 [Files]
 Source: "{#Root}\dist\upsguard\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Root}\config.example.toml"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Root}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

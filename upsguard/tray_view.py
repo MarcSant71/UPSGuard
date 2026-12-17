@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import PROGRAM_DATA
-from .engine import format_duration
+from .engine import runtime_text
 from .i18n import tr
 
 STATUS_PATH = PROGRAM_DATA / "status.json"
@@ -24,10 +24,12 @@ class View:
     icon: str  # online / battery / alert / unknown (upsguard/assets/<icon>.ico)
     headline: str
     details: tuple[str, ...] = ()
+    from_ups: bool = False  # the headline is the UPS's state (else it is about the service)
 
     @property
     def tooltip(self) -> str:
-        text = "\n".join(("UPSGuard: " + self.headline, *self.details))
+        prefix = "UPS: " if self.from_ups else "UPSGuard: "
+        text = "\n".join((prefix + self.headline, *self.details))
         return text if len(text) <= TOOLTIP_MAX else text[: TOOLTIP_MAX - 1] + "…"
 
 
@@ -38,24 +40,27 @@ def read_status(path: Path = STATUS_PATH) -> dict | None:
         return None
 
 
+def short_runtime(minutes: int) -> str:
+    """38 -> '~38 min', 129 -> '~2h09min'."""
+    return "~" + runtime_text(minutes)
+
+
 def battery_line(doc: dict) -> str:
+    """E.g. 'Bateria: 100% (~38 min)' or 'Bateria: 85%, carregando (~30 min)'."""
     battery = doc.get("battery") or {}
     status = doc.get("status") or {}
     percent = battery.get("percent")
-    state = status.get("battery_state")
-    if state == "charged":
-        text = tr("tray_charged")
-    elif percent is None:
-        text = tr("tray_charging") if state == "charging" else ""
-    else:
-        text = tr("tray_battery", percent=percent)
-        if state == "charging":
-            text += f" ({tr('tray_charging').lower()})"
+    charging = battery.get("charging", status.get("battery_state") == "charging")
+    parts = []
+    if percent is not None:
+        parts.append(f"{percent}%")
+    if charging:
+        parts.append(tr("tray_charging"))
+    text = ", ".join(parts)
     runtime = battery.get("runtime_minutes")
     if runtime:
-        runtime_text = tr("tray_runtime", runtime=format_duration(runtime * 60))
-        text = f"{text}, {runtime_text}" if text else runtime_text
-    return text
+        text = f"{text} ({short_runtime(runtime)})" if text else short_runtime(runtime)
+    return tr("tray_battery_line", text=text) if text else ""
 
 
 def make_view(doc: dict | None, now: dt.datetime, service_state: str | None) -> View:
@@ -75,8 +80,9 @@ def make_view(doc: dict | None, now: dt.datetime, service_state: str | None) -> 
     state = doc.get("state")
     status = doc.get("status") or {}
     details = [line for line in (battery_line(doc),) if line]
-    if status.get("load_percent") is not None:
-        details.append(tr("tray_load", load=status["load_percent"]))
+    load = (doc.get("battery") or {}).get("load_percent", status.get("load_percent"))
+    if load is not None:
+        details.append(tr("tray_load", load=load))
     warnings = status.get("warnings") or []
     if status.get("fault"):
         warnings = [status["fault"], *warnings]
@@ -84,12 +90,12 @@ def make_view(doc: dict | None, now: dt.datetime, service_state: str | None) -> 
         details.append(tr("tray_warnings", warnings=", ".join(warnings)))
 
     if state == "SHUTDOWN":
-        return View("alert", tr("tray_shutdown"), tuple(details))
+        return View("alert", tr("tray_shutdown"), tuple(details), from_ups=True)
     if state == "ON_BATTERY":
-        return View("battery", tr("tray_on_battery"), tuple(details))
+        return View("battery", tr("tray_on_battery"), tuple(details), from_ups=True)
     if state in ("COMM_LOST", "UNKNOWN"):
         return View("unknown", tr("tray_comm_lost"))
-    return View("battery" if warnings else "online", tr("tray_online"), tuple(details))
+    return View("battery" if warnings else "online", tr("tray_online"), tuple(details), from_ups=True)
 
 
 def status_text(view: View, doc: dict | None) -> str:

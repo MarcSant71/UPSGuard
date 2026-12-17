@@ -49,7 +49,7 @@ Both the Voltronic (`PI01`) and the Megatec Q1 families answer. Voltronic gives 
 | `QMD` | `(#######WPLVT3K0 ###3000 90 1/1 110 110 06 12.0` | model `WPLVT3K0`, 3000 VA, PF 0.90, 1-phase in/out, 110 V in, 110 V out, 6 batteries of 12.0 V |
 | `QRI` | `(110.0 027 072.0 60.0` | rated: 110 V, 27 A, 72 V battery, 60 Hz |
 | `QGS` | `(112.4 60.0 109.4 60.0 000.3 005 187.9 187.9 081.7 ---.- 027.8 100000000001` | see below |
-| `QBV` | `(081.7 06 01 100 314` | battery 81.7 V, 6 batteries, 1 group, **100 %**, **314 min** estimated runtime (the estimate swings a lot at low load: 143–314 seen within a minute) |
+| `QBV` | `(081.7 06 01 100 314` | battery 81.7 V, 6 batteries, 1 group, **100 %**, **314 min** estimated runtime (what ViewPower shows; it swings a lot at low load: 143–314 seen within a minute) |
 | `QWS` | `(000…000` (64 bits) | warnings: none |
 | `QFS` | `(14 119.7 60.0 029.7 59.9 001 058.7 169.9 177.9 081.5 026.5 01101100` | **not a real fault.** NUT notes that `QFS` returns a made-up record when no fault is active (its own test sample is this same `(14 …`). Only read `QFS` when `QGS` flags a fault. |
 | `QFLAG` | `(EpbroahczDsvegfm` | settings enabled: `pbroahcz`; disabled: `svegfm` |

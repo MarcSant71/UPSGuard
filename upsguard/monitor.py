@@ -59,6 +59,7 @@ class Monitor:
         self._lock = threading.Lock()
         # Set by whoever stops the monitor (the service on a Windows shutdown, for example).
         self.stop_reason = ""
+        self._record_failing = False
         self.flush_timeout = 20.0  # seconds to send the last Telegram messages when stopping
 
     def request_reload(self, cfg: Config) -> None:
@@ -127,19 +128,23 @@ class Monitor:
             level = logging.WARNING if event.urgent else logging.INFO
             log.log(level, "%s: %s", event.kind.value, message)
             self.telegram.notify(message)
-            if event.urgent:
-                self.desktop.notify(message)
+            if event.popup is not None:
+                text = event.popup.text
+                if event.kind is Kind.SHUTDOWN and self.actions.dry_run:
+                    text += "\n\n" + tr("pop_dry_run")
+                self.desktop.notify(text, event.popup.title, event.popup.info)
 
     def run(self, stop: threading.Event) -> None:
         log.info("UPSGuard starting")
         self._log_settings()
         self.telegram.start()
+        self._seed_loads()
         try:
             status = self.poll()
             now = dt.datetime.now()
             events = self.engine.start(now, status)
             self.dispatch(events)
-            self.recorder.record(now, self.engine.state, status, events, self.engine.battery_estimate())
+            self._record(now, status, events)
             next_at = time.monotonic() + self.cfg.ups.poll_interval
             while not stop.wait(max(0.0, next_at - time.monotonic())):
                 self._apply_pending(dt.datetime.now())
@@ -148,14 +153,41 @@ class Monitor:
                 now = dt.datetime.now()
                 events = self.engine.update(now, status)
                 self.dispatch(events)
-                self.recorder.record(now, self.engine.state, status, events, self.engine.battery_estimate())
+                self._record(now, status, events)
                 if time.monotonic() > next_at:  # a slow poll: don't try to catch up
                     next_at = time.monotonic()
+        except Exception:
+            self.stop_reason = tr("reason_error")
+            raise
         finally:
             self.dispatch(self.engine.stop(dt.datetime.now(), self.stop_reason))
             self._close()
             self.telegram.close(self.flush_timeout)
             log.info("UPSGuard stopped")
+
+    def _seed_loads(self) -> None:
+        try:
+            loads = self.recorder.recent_loads(dt.datetime.now())
+        except Exception as exc:  # noqa: BLE001 - only an estimate: never stop the start
+            log.warning("could not read the recent loads from the history: %s", exc)
+            return
+        if loads:
+            self.engine.battery_tracker.seed(loads)
+            log.info("load history: %d reading(s) from the last 5 minutes (%s %%)", len(loads), ", ".join(map(str, loads)))
+
+    def _record(self, now: dt.datetime, status: object, events: list[Event]) -> None:
+        """The log files and status.json are secondary: failing to write them must never stop
+        the monitoring (and with it the PC shutdown)."""
+        try:
+            self.recorder.record(now, self.engine.state, status, events, self.engine.battery_estimate())  # type: ignore[arg-type]
+        except OSError as exc:
+            if not self._record_failing:
+                log.warning("could not write the status or history files (monitoring continues): %s", exc)
+            self._record_failing = True
+        else:
+            if self._record_failing:
+                log.info("status and history files written again")
+            self._record_failing = False
 
     def _close(self) -> None:
         if self._open:

@@ -44,15 +44,43 @@ URGENT = {Kind.POWER_FAIL, Kind.POWER_RESTORED, Kind.SHUTDOWN, Kind.SHUTDOWN_CAN
 
 
 @dataclass(frozen=True)
+class Popup:
+    """The desktop pop-up: a short title and plain sentences (Telegram keeps the details)."""
+
+    title: str
+    text: str
+    info: bool = False  # good news: information icon instead of the warning one
+
+
+@dataclass(frozen=True)
 class Event:
     kind: Kind
     timestamp: dt.datetime
     message: str
     reason: str = ""  # SHUTDOWN: why
+    popup: Popup | None = None  # urgent events: what the desktop pop-up shows
 
     @property
     def urgent(self) -> bool:
         return self.kind in URGENT
+
+
+def friendly_duration(seconds: float) -> str:
+    """For people: 35 -> '35 s', 120 -> '2 min', 125 -> '2 min 5 s', 3900 -> '1 h 05 min'."""
+    seconds = int(round(seconds))
+    h, rest = divmod(seconds, 3600)
+    m, s = divmod(rest, 60)
+    if h:
+        return tr("dur_h", h=h, m=m)
+    if m:
+        return tr("dur_min_s", m=m, s=s) if s else tr("dur_min", m=m)
+    return tr("dur_s", s=s)
+
+
+def runtime_text(minutes: int) -> str:
+    """38 -> '38 min', 129 -> '2h09min'."""
+    hours, mins = divmod(int(minutes), 60)
+    return f"{hours}h{mins:02d}min" if hours else f"{mins} min"
 
 
 def format_duration(seconds: float) -> str:
@@ -66,15 +94,17 @@ def format_duration(seconds: float) -> str:
     return f"{s}s"
 
 
-def summary(status: UpsStatus | None, battery: str = "") -> str:
+def summary(status: UpsStatus | None, battery: str = "", load: float | None = None) -> str:
     """Readings for a message; ``battery`` is BatteryTracker.describe() (the UPS's own
-    capacity and runtime figures are unreliable, so they are left out)."""
+    runtime figure is unreliable, so it is left out)."""
     if status is None:
         return tr("no_data")
     g = status.general
     parts = [battery] if battery else []
-    if g.load_percent is not None:
-        parts.append(tr("sum_load", load=g.load_percent))
+    if load is None:
+        load = g.load_percent
+    if load is not None:
+        parts.append(tr("sum_load", load=round(load)))
     if g.input_voltage is not None:
         parts.append(tr("sum_input", volts=f"{g.input_voltage:.0f}"))
     if g.temperature is not None:
@@ -126,7 +156,7 @@ class Engine:
 
     def _summary(self, status: UpsStatus | None) -> str:
         battery = self.battery_tracker.describe(status, self.cfg.battery) if status is not None else ""
-        return summary(status, battery)
+        return summary(status, battery, self.battery_tracker.load(status))
 
     # -- public API ----------------------------------------------------------------
 
@@ -153,11 +183,14 @@ class Engine:
         """For status.json and the CLI."""
         status = self.last_status
         if status is None:
-            return {"percent": None, "runtime_minutes": None, "text": tr("no_data")}
+            return {"percent": None, "runtime_minutes": None, "load_percent": None, "text": tr("no_data")}
         percent = self.battery_tracker.percent(status)
+        load = self.battery_tracker.load(status)
         return {
             "percent": percent,
-            "runtime_minutes": runtime_minutes(percent, status, self.cfg.battery),
+            "runtime_minutes": runtime_minutes(percent, status, self.cfg.battery, load),
+            "load_percent": None if load is None else round(load),  # smoothed (BatteryTracker.load)
+            "charging": self.battery_tracker.charging(status),
             "text": self.battery_tracker.describe(status, self.cfg.battery),
         }
 
@@ -171,7 +204,7 @@ class Engine:
         events += self._update_comm(now, status)
         if status is not None:
             self.last_status = status
-            self.battery_tracker.percent(status)  # follow the charge on every reading
+            self.battery_tracker.observe(status)  # follow the charge and the load on every reading
         events += self._update_power(now, status)
         if status is not None:
             events += self._update_alarms(now, status)
@@ -193,9 +226,11 @@ class Engine:
             return []
         self.comm_lost = True
         msg = tr("ev_comm_lost", duration=format_duration(silent))
+        text = tr("pop_comm_lost", duration=friendly_duration(silent))
         if self.battery.active:
             msg += tr("ev_comm_lost_on_battery")
-        return [Event(Kind.COMM_LOST, now, msg)]
+            text += "\n\n" + tr("pop_comm_lost_on_battery")
+        return [Event(Kind.COMM_LOST, now, msg, popup=Popup(tr("pop_comm_lost_title"), text))]
 
     def _update_power(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
         events: list[Event] = []
@@ -203,45 +238,59 @@ class Engine:
         raw = status.on_battery if status is not None else self.battery.active
         change = self.battery.update(raw, now, self.cfg.alerts.confirm_seconds)
         if change is True:
-            events.append(Event(Kind.POWER_FAIL, now, tr("ev_power_fail", summary=self._summary(status))))
+            text = tr("pop_power_fail")
+            runtime = self.battery_estimate()["runtime_minutes"]
+            if runtime:
+                text += "\n\n" + tr("pop_runtime", runtime=runtime_text(runtime))  # type: ignore[arg-type]
+            popup = Popup(tr("pop_power_fail_title"), text)
+            events.append(Event(Kind.POWER_FAIL, now, tr("ev_power_fail", summary=self._summary(status)), popup=popup))
         elif change is False:
             was = self._battery_started
             summary_text = self._summary(status)
             if was:
-                duration = format_duration((now - was).total_seconds())
-                text = tr("ev_power_restored_after", duration=duration, summary=summary_text)
+                seconds = (now - was).total_seconds()
+                text = tr("ev_power_restored_after", duration=format_duration(seconds), summary=summary_text)
+                popup_text = tr("pop_power_restored_after", duration=friendly_duration(seconds))
             else:
                 text = tr("ev_power_restored", summary=summary_text)
-            events.append(Event(Kind.POWER_RESTORED, now, text))
+                popup_text = tr("pop_power_restored")
+            popup = Popup(tr("pop_power_restored_title"), popup_text, info=True)
+            events.append(Event(Kind.POWER_RESTORED, now, text, popup=popup))
             if self.shutdown_requested:
                 self.shutdown_requested = False
-                events.append(Event(Kind.SHUTDOWN_CANCELLED, now, tr("ev_shutdown_cancelled")))
+                popup = Popup(tr("pop_cancelled_title"), tr("pop_cancelled"), info=True)
+                events.append(Event(Kind.SHUTDOWN_CANCELLED, now, tr("ev_shutdown_cancelled"), popup=popup))
         if self.battery.since is not None:
             self._battery_started = self.battery.since
 
         if raw and not self.shutdown_requested:
-            reason = self._shutdown_reason(now, status)
-            if reason:
+            found = self._shutdown_reason(now, status)
+            if found:
+                reason, why = found
                 self.shutdown_requested = True
-                events.append(
-                    Event(Kind.SHUTDOWN, now, tr("ev_shutdown", reason=reason, summary=self._summary(status)), reason)
-                )
+                text = why + "\n" + tr("pop_shutdown_in", seconds=self.cfg.shutdown.warning_seconds)
+                message = tr("ev_shutdown", reason=reason, summary=self._summary(status))
+                events.append(Event(Kind.SHUTDOWN, now, message, reason, Popup(tr("pop_shutdown_title"), text)))
         return events
 
-    def _shutdown_reason(self, now: dt.datetime, status: UpsStatus | None) -> str | None:
+    def _shutdown_reason(self, now: dt.datetime, status: UpsStatus | None) -> tuple[str, str] | None:
+        """(reason for the message and the log, sentence for the pop-up), or None."""
         sd = self.cfg.shutdown
         since = self.battery.since
         if since is not None:
             elapsed = (now - since).total_seconds()
             if elapsed >= sd.on_battery_minutes * 60:
-                return tr("reason_on_battery", duration=format_duration(elapsed))
+                return (
+                    tr("reason_on_battery", duration=format_duration(elapsed)),
+                    tr("pop_shutdown_on_battery", duration=friendly_duration(sd.on_battery_minutes * 60)),
+                )
         if status is None:
             return None
-        percent = status.battery_percent  # from the voltage, while on battery
+        percent = self.battery_tracker.percent(status)  # the UPS's figure, as ViewPower uses it
         if percent is not None and percent <= sd.min_battery_percent:
-            return tr("reason_battery_percent", percent=percent)
+            return tr("reason_battery_percent", percent=percent), tr("pop_shutdown_percent", percent=percent)
         if sd.on_low_battery_flag and status.battery_low:
-            return tr("reason_battery_low")
+            return tr("reason_battery_low"), tr("pop_shutdown_low")
         return None
 
     def _conditions(self, status: UpsStatus) -> dict[str, tuple[bool, str]]:
@@ -281,7 +330,8 @@ class Engine:
             change = cond.update(raw, now, self.cfg.alerts.confirm_seconds)
             if change is True:
                 self._alarm_text[key] = text
-                events.append(Event(Kind.ALARM, now, tr("ev_alarm", text=text)))
+                popup = Popup(tr("pop_alarm_title"), text + ".")
+                events.append(Event(Kind.ALARM, now, tr("ev_alarm", text=text), popup=popup))
             elif change is False:
                 events.append(Event(Kind.ALARM_CLEARED, now, tr("ev_alarm_cleared", text=self._alarm_text.pop(key, key))))
         return events

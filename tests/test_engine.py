@@ -109,7 +109,7 @@ def test_low_battery_flag_shuts_down_at_once(cfg: Config) -> None:
     engine = started(cfg)
     events = run(engine, [(5, status(5, on_battery=True, battery_low=True))])
     assert kinds(events) == [Kind.SHUTDOWN]  # before the power-fail confirmation
-    assert events[0].reason == "UPS reports battery low"
+    assert events[0].reason == "the UPS reports battery low"
 
 
 def test_low_battery_flag_on_line_does_not_shut_down(cfg: Config) -> None:
@@ -183,7 +183,7 @@ def test_fault_and_overtemp(cfg: Config) -> None:
     engine = started(cfg)
     events = run(engine, [(5, status(5, fault=True, temp=56)), (10, status(10, fault=True, temp=56))])
     assert sorted(e.message for e in events) == [
-        "Alarm - Over temperature (56.0 °C)",
+        "Alarm - High temperature (56.0 °C)",
         "Alarm - UPS fault: reported by the UPS",
     ]
 
@@ -196,7 +196,7 @@ def test_daily_heartbeat() -> None:
     assert run(engine, [(55, status(55))]) == []
     events = run(engine, [(60, status(60))])
     assert kinds(events) == [Kind.HEARTBEAT]
-    assert "monitor active, AC OK" in events[0].message and "battery 100%" in events[0].message
+    assert "Monitor active - power OK" in events[0].message and "battery 100%" in events[0].message
     assert run(engine, [(65, status(65))]) == []
     next_day = at(60) + dt.timedelta(days=1)
     assert kinds(engine.update(next_day, None)) == [Kind.COMM_LOST, Kind.HEARTBEAT]
@@ -206,3 +206,22 @@ def test_format_duration() -> None:
     assert format_duration(5) == "5s"
     assert format_duration(95) == "1m35s"
     assert format_duration(3 * 3600 + 120) == "3h02m"
+
+
+def test_messages_in_portuguese() -> None:
+    from upsguard.i18n import set_language
+
+    set_language("pt")
+    try:
+        engine = Engine(Config())
+        started = engine.start(T0, status(0))
+        assert started[0].message.startswith("Monitoramento iniciado (bateria 100% (carregada)")
+        events = run(engine, [(1, status(1, on_battery=True)), (6, status(6, on_battery=True))])
+        assert events[0].message.startswith("Falta de energia - usando a bateria (bateria ~")
+        assert "V/bateria" in events[0].message and "carga " in events[0].message
+        events = run(engine, [(130, status(130, on_battery=True))])
+        assert events[0].kind is Kind.SHUTDOWN and events[0].message.startswith("Desligando o PC - 2m09s em bateria")
+        (stopped,) = engine.stop(at(200), "o Windows está desligando")
+        assert stopped.message == "Monitoramento parado: o Windows está desligando"
+    finally:
+        set_language("en")

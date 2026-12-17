@@ -15,6 +15,7 @@ runtime swung between 143 and 373 min within minutes. So UPSGuard estimates both
 from __future__ import annotations
 
 from .config import BatterySettings
+from .i18n import number, tr
 from .status import UpsStatus
 
 NOMINAL_VOLTS = 12.0
@@ -50,21 +51,23 @@ class BatteryTracker:
         return self._after_outage  # charging: what was left at the end of the outage (or unknown)
 
     def describe(self, status: UpsStatus, settings: BatterySettings) -> str:
-        """E.g. 'battery ~98% (12.70 V/battery), ~4h05m left' or 'battery charging'."""
+        """E.g. 'battery ~98% (12.70 V/battery), ~4h05m runtime' or 'battery charging'."""
         percent = self.percent(status)
         vpb = status.volts_per_battery
-        volts = f"{vpb:.2f} V/battery" if vpb is not None else ""
+        volts = number(vpb, 2) if vpb is not None else ""
         state = status.battery_state
         if percent is None:
-            text = f"battery {state}" + (f" ({volts})" if volts else "")
+            text = tr("bat_unknown", state=tr(f"bat_state_{state}"))
+            if volts:
+                text += f" ({tr('bat_volts', volts=volts)})"
         elif state == "discharging":
-            text = f"battery ~{percent}% ({volts})"
+            text = tr("bat_discharging", percent=percent, volts=volts)
         elif state == "charged":
-            text = "battery 100% (charged)"
+            text = tr("bat_charged")
         else:
-            text = f"battery charging (~{percent}% at the end of the outage)"
+            text = tr("bat_charging", percent=percent)
         minutes = runtime_minutes(percent, status, settings)
         if minutes is not None:
             h, m = divmod(minutes, 60)
-            text += f", ~{h}h{m:02d}m runtime" if h else f", ~{m} min runtime"
+            text += tr("bat_runtime", duration=f"{h}h{m:02d}m" if h else f"{m} min")
         return text

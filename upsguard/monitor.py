@@ -10,6 +10,7 @@ import time
 from .actions import ShutdownActions
 from .config import Config
 from .engine import Engine, Event, Kind
+from .i18n import tr
 from .notify import DesktopNotifier, TelegramNotifier
 from .recorder import Recorder
 from .status import CommError, ParseError, UpsStatus, read_status
@@ -36,6 +37,14 @@ def changed_settings(old: Config, new: Config) -> list[str]:
     return out
 
 
+def _notes(notes: list[str]) -> str:
+    """'. First note; second note' (a sentence starts with a capital letter), or ''."""
+    if not notes:
+        return ""
+    text = "; ".join(notes)
+    return ". " + text[0].upper() + text[1:]
+
+
 class Monitor:
     def __init__(self, cfg: Config, ups: UpsHid | None = None, actions: ShutdownActions | None = None) -> None:
         self.cfg = cfg
@@ -49,7 +58,7 @@ class Monitor:
         self._pending: Config | None = None
         self._lock = threading.Lock()
         # Set by whoever stops the monitor (the service on a Windows shutdown, for example).
-        self.stop_reason = "monitor stopped"
+        self.stop_reason = ""
         self.flush_timeout = 20.0  # seconds to send the last Telegram messages when stopping
 
     def request_reload(self, cfg: Config) -> None:
@@ -106,17 +115,15 @@ class Monitor:
             if event.kind is Kind.SHUTDOWN:
                 notes = self.actions.shutdown(event.reason)
                 if self.actions.dry_run:
-                    message += " [dry run]"
+                    message += tr("dry_run")
                 else:
                     sd = self.cfg.shutdown
-                    notes.insert(0, f"Windows shuts down in {sd.warning_seconds} s")
+                    notes.insert(0, tr("note_windows_in", seconds=sd.warning_seconds))
                     if self.actions.nas_script_started:
-                        notes.insert(1, "NAS shutdown script started")
-                message += ". " + "; ".join(notes) if notes else ""
+                        notes.insert(1, tr("note_script_started"))
+                message += _notes(notes)
             elif event.kind is Kind.SHUTDOWN_CANCELLED:
-                notes = self.actions.cancel()
-                if notes:
-                    message += ". " + "; ".join(notes)
+                message += _notes(self.actions.cancel())
             level = logging.WARNING if event.urgent else logging.INFO
             log.log(level, "%s: %s", event.kind.value, message)
             self.telegram.notify(message)

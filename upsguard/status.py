@@ -99,6 +99,91 @@ MODES = {
     "H": "high efficiency",
 }
 
+# Portuguese (Brazil) versions of the tables above.
+WARNINGS_PT = {
+    0: "Bateria desconectada",
+    1: "Neutro não conectado",
+    2: "Falha na instalação elétrica (site fault)",
+    3: "Sequência de fases incorreta",
+    4: "Sequência de fases incorreta no bypass",
+    5: "Frequência de entrada instável no bypass",
+    6: "Bateria sobrecarregada",
+    7: "Bateria baixa",
+    8: "Alarme de sobrecarga",
+    9: "Alarme do ventilador",
+    10: "EPO (desligamento de emergência) ativado",
+    11: "Não foi possível ligar o nobreak",
+    12: "Alarme de temperatura alta",
+    13: "Alarme do carregador",
+    14: "Desligamento automático remoto",
+    15: "Fusível de entrada L1 com defeito",
+    16: "Fusível de entrada L2 com defeito",
+    17: "Fusível de entrada L3 com defeito",
+    18: "PFC positivo anormal em L1",
+    19: "PFC negativo anormal em L1",
+    20: "PFC positivo anormal em L2",
+    21: "PFC negativo anormal em L2",
+    22: "PFC positivo anormal em L3",
+    23: "PFC negativo anormal em L3",
+    24: "Comunicação CAN-bus anormal",
+    25: "Circuito de sinal síncrono anormal",
+    26: "Circuito de pulso síncrono anormal",
+}
+
+FAULTS_PT = {
+    "01": "Tensão do barramento fora do padrão",
+    "02": "Tensão do barramento acima do máximo",
+    "03": "Tensão do barramento abaixo do mínimo",
+    "04": "Diferença de tensão do barramento fora da faixa",
+    "05": "Tensão do barramento caindo rápido demais",
+    "06": "Sobrecorrente no indutor de entrada do PFC",
+    "11": "Tensão do inversor fora do padrão",
+    "12": "Tensão do inversor acima do máximo",
+    "13": "Tensão do inversor abaixo do mínimo",
+    "14": "Inversor em curto-circuito",
+    "15": "Inversor da fase L2 em curto-circuito",
+    "16": "Inversor da fase L3 em curto-circuito",
+    "17": "Inversor L1L2 em curto-circuito",
+    "18": "Inversor L2L3 em curto-circuito",
+    "19": "Inversor L3L1 em curto-circuito",
+    "21": "SCR da bateria em curto-circuito",
+    "22": "SCR da rede em curto-circuito",
+    "23": "Relé do inversor aberto",
+    "24": "Relé do inversor em curto-circuito",
+    "25": "Fios de entrada e saída invertidos",
+    "26": "Bateria ligada com polaridade invertida",
+    "27": "Tensão da bateria alta demais",
+    "28": "Tensão da bateria baixa demais",
+    "29": "Fusível da bateria aberto",
+    "31": "Falha de comunicação CAN-bus",
+    "32": "Falha no circuito de sinal do host",
+    "33": "Falha no circuito de sinal síncrono",
+    "34": "Falha no circuito de pulso síncrono",
+    "35": "Cabo paralelo desconectado",
+    "36": "Carga desbalanceada",
+    "41": "Falha por temperatura alta",
+    "42": "Falha de comunicação entre CPUs da placa de controle",
+    "43": "Falha por sobrecarga",
+    "44": "Falha no ventilador",
+    "45": "Falha no carregador",
+    "46": "Falha de modelo",
+    "47": "Falha de comunicação da MCU",
+}
+
+MODES_PT = {
+    "P": "ligando",
+    "S": "standby",
+    "Y": "bypass",
+    "L": "rede",
+    "B": "bateria",
+    "T": "teste de bateria",
+    "F": "falha",
+    "E": "ECO",
+    "C": "conversor",
+    "D": "desligando",
+    "H": "alta eficiência",
+}
+
 
 class ParseError(ValueError):
     """A reply does not have the expected layout."""
@@ -236,11 +321,26 @@ def parse_qfs(reply: str) -> str | None:
     if reply == "(OK":
         return None
     code = reply[1:3]
+    if _pt():
+        return f"{FAULTS_PT.get(code, 'Falha desconhecida')} (código {code})"
     return f"{FAULTS.get(code, 'Unknown fault')} (code {code})"
 
 
+def _pt() -> bool:
+    from .i18n import current
+
+    return current() == "pt"
+
+
 def warning_text(index: int) -> str:
+    if _pt():
+        return WARNINGS_PT.get(index, f"Aviso bit {index}")
     return WARNINGS.get(index, f"Warning bit {index}")
+
+
+def mode_text(mode: str | None) -> str:
+    table = MODES_PT if _pt() else MODES
+    return table.get(mode or "", mode or "?")
 
 
 @dataclass(frozen=True)
@@ -293,7 +393,7 @@ class UpsStatus:
             "on_battery": self.on_battery,
             "utility_fail": g.utility_fail,  # QGS bit; on_battery also follows QMOD
             "battery_low": self.battery_low,
-            "mode": MODES.get(self.mode or "", self.mode),
+            "mode": mode_text(self.mode) if self.mode else None,
             "input_voltage": g.input_voltage,
             "input_frequency": g.input_frequency,
             "output_voltage": g.output_voltage,

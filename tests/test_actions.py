@@ -105,7 +105,7 @@ def test_cancel_aborts_countdown_and_mentions_nas(tmp_path: Path, script: Path) 
     actions.shutdown("x")
     notes = actions.cancel()
     assert rec.runs[-1][1:] == ["/a"]
-    assert notes == ["Windows shutdown aborted", "the NAS was already told to shut down: turn it on again"]
+    assert notes == ["Windows shutdown cancelled", "the shutdown program had already run (turn back on what it shut down, such as the NAS)"]
     assert actions.cancel() == []  # nothing left to cancel
 
 
@@ -128,7 +128,7 @@ class FakeActions:
 
     def cancel(self) -> list[str]:
         self.calls.append("cancel")
-        return ["Windows shutdown aborted"]
+        return ["Windows shutdown cancelled"]
 
 
 @pytest.mark.parametrize("dry_run", [True, False])
@@ -142,11 +142,11 @@ def test_monitor_dispatch_runs_actions_and_notifies(tmp_path: Path, dry_run: boo
     monitor.telegram.notify = sent.append  # type: ignore[method-assign]
 
     monitor.dispatch([Event(Kind.SHUTDOWN, at(0), "Shutting down the PC - 2m00s on battery", "2m00s on battery")])
-    monitor.dispatch([Event(Kind.SHUTDOWN_CANCELLED, at(9), "PC shutdown cancelled: AC restored")])
+    monitor.dispatch([Event(Kind.SHUTDOWN_CANCELLED, at(9), "PC shutdown cancelled: power restored")])
 
     assert actions.calls == ["shutdown:2m00s on battery", "cancel"]
     if dry_run:
-        assert sent[0].endswith("[dry run]")
+        assert sent[0].endswith("[test: nothing was run]")
     else:
-        assert sent[0].endswith(". Windows shuts down in 60 s; NAS shutdown script started")
-    assert sent[1] == "PC shutdown cancelled: AC restored. Windows shutdown aborted"
+        assert sent[0].endswith(". Windows shuts down in 60 s; shutdown program started")
+    assert sent[1] == "PC shutdown cancelled: power restored. Windows shutdown cancelled"

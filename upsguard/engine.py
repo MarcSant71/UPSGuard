@@ -15,12 +15,13 @@ from dataclasses import dataclass
 
 from .battery import BatteryTracker, runtime_minutes
 from .config import Config
+from .i18n import tr
 from .status import (
-    MODES,
     WARNING_LOW_BATTERY,
     WARNING_OVERLOAD,
     WARNING_OVERTEMP,
     UpsStatus,
+    mode_text,
     warning_text,
 )
 
@@ -69,16 +70,16 @@ def summary(status: UpsStatus | None, battery: str = "") -> str:
     """Readings for a message; ``battery`` is BatteryTracker.describe() (the UPS's own
     capacity and runtime figures are unreliable, so they are left out)."""
     if status is None:
-        return "no data"
+        return tr("no_data")
     g = status.general
     parts = [battery] if battery else []
     if g.load_percent is not None:
-        parts.append(f"load {g.load_percent}%")
+        parts.append(tr("sum_load", load=g.load_percent))
     if g.input_voltage is not None:
-        parts.append(f"input {g.input_voltage:.0f} V")
+        parts.append(tr("sum_input", volts=f"{g.input_voltage:.0f}"))
     if g.temperature is not None:
         parts.append(f"{g.temperature:.0f} °C")
-    return ", ".join(parts) or "no data"
+    return ", ".join(parts) or tr("no_data")
 
 
 class Debounced:
@@ -144,7 +145,7 @@ class Engine:
     def start(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
         self.last_ok = now  # grace period for the first replies
         self._schedule_heartbeat(now)
-        events = [Event(Kind.STARTED, now, f"Online - monitor started ({self._summary(status)})")]
+        events = [Event(Kind.STARTED, now, tr("ev_started", summary=self._summary(status)))]
         events += self.update(now, status)
         return events
 
@@ -152,7 +153,7 @@ class Engine:
         """For status.json and the CLI."""
         status = self.last_status
         if status is None:
-            return {"percent": None, "runtime_minutes": None, "text": "no data"}
+            return {"percent": None, "runtime_minutes": None, "text": tr("no_data")}
         percent = self.battery_tracker.percent(status)
         return {
             "percent": percent,
@@ -160,8 +161,10 @@ class Engine:
             "text": self.battery_tracker.describe(status, self.cfg.battery),
         }
 
-    def stop(self, now: dt.datetime, reason: str = "monitor stopped") -> list[Event]:
-        return [Event(Kind.STOPPED, now, f"Shutting down - {reason}")]
+    def stop(self, now: dt.datetime, reason: str = "") -> list[Event]:
+        # Only the monitoring stops: the wording must not suggest that the UPS is turning off.
+        text = tr("ev_stopped_reason", reason=reason) if reason else tr("ev_stopped")
+        return [Event(Kind.STOPPED, now, text)]
 
     def update(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
         events: list[Event] = []
@@ -182,16 +185,16 @@ class Engine:
             self.last_ok = now
             if self.comm_lost:
                 self.comm_lost = False
-                return [Event(Kind.COMM_RESTORED, now, f"Communication restored ({self._summary(status)})")]
+                return [Event(Kind.COMM_RESTORED, now, tr("ev_comm_restored", summary=self._summary(status)))]
             return []
         assert self.last_ok is not None, "start() must be called first"
         silent = (now - self.last_ok).total_seconds()
         if self.comm_lost or silent < self.cfg.ups.comm_lost_after:
             return []
         self.comm_lost = True
-        msg = f"Communication with the UPS lost ({format_duration(silent)} without reply)"
+        msg = tr("ev_comm_lost", duration=format_duration(silent))
         if self.battery.active:
-            msg += "; last known state: on battery, the shutdown timer keeps running"
+            msg += tr("ev_comm_lost_on_battery")
         return [Event(Kind.COMM_LOST, now, msg)]
 
     def _update_power(self, now: dt.datetime, status: UpsStatus | None) -> list[Event]:
@@ -200,14 +203,19 @@ class Engine:
         raw = status.on_battery if status is not None else self.battery.active
         change = self.battery.update(raw, now, self.cfg.alerts.confirm_seconds)
         if change is True:
-            events.append(Event(Kind.POWER_FAIL, now, f"AC failure - running on battery ({self._summary(status)})"))
+            events.append(Event(Kind.POWER_FAIL, now, tr("ev_power_fail", summary=self._summary(status))))
         elif change is False:
             was = self._battery_started
-            took = f" after {format_duration((now - was).total_seconds())} on battery" if was else ""
-            events.append(Event(Kind.POWER_RESTORED, now, f"AC restored{took} ({self._summary(status)})"))
+            summary_text = self._summary(status)
+            if was:
+                duration = format_duration((now - was).total_seconds())
+                text = tr("ev_power_restored_after", duration=duration, summary=summary_text)
+            else:
+                text = tr("ev_power_restored", summary=summary_text)
+            events.append(Event(Kind.POWER_RESTORED, now, text))
             if self.shutdown_requested:
                 self.shutdown_requested = False
-                events.append(Event(Kind.SHUTDOWN_CANCELLED, now, "PC shutdown cancelled: AC restored"))
+                events.append(Event(Kind.SHUTDOWN_CANCELLED, now, tr("ev_shutdown_cancelled")))
         if self.battery.since is not None:
             self._battery_started = self.battery.since
 
@@ -216,7 +224,7 @@ class Engine:
             if reason:
                 self.shutdown_requested = True
                 events.append(
-                    Event(Kind.SHUTDOWN, now, f"Shutting down the PC - {reason} ({self._summary(status)})", reason)
+                    Event(Kind.SHUTDOWN, now, tr("ev_shutdown", reason=reason, summary=self._summary(status)), reason)
                 )
         return events
 
@@ -226,14 +234,14 @@ class Engine:
         if since is not None:
             elapsed = (now - since).total_seconds()
             if elapsed >= sd.on_battery_minutes * 60:
-                return f"{format_duration(elapsed)} on battery"
+                return tr("reason_on_battery", duration=format_duration(elapsed))
         if status is None:
             return None
         percent = status.battery_percent  # from the voltage, while on battery
         if percent is not None and percent <= sd.min_battery_percent:
-            return f"battery at ~{percent}%"
+            return tr("reason_battery_percent", percent=percent)
         if sd.on_low_battery_flag and status.battery_low:
-            return "UPS reports battery low"
+            return tr("reason_battery_low")
         return None
 
     def _conditions(self, status: UpsStatus) -> dict[str, tuple[bool, str]]:
@@ -244,24 +252,24 @@ class Engine:
         conditions = {
             "fault": (
                 g.ups_fault or status.mode == "F",
-                f"UPS fault: {status.fault or 'reported by the UPS'}",
+                tr("alarm_fault", fault=status.fault or tr("alarm_fault_unknown")),
             ),
             "overload": (
                 (load is not None and load >= a.overload_percent) or WARNING_OVERLOAD in status.warnings,
-                f"Overload (load {load}%)",
+                tr("alarm_overload", load=load),
             ),
             "overtemp": (
                 (temp is not None and temp >= a.overtemp_celsius) or WARNING_OVERTEMP in status.warnings,
-                f"Over temperature ({temp} °C)",
+                tr("alarm_overtemp", temp=temp),
             ),
-            "bypass": (status.mode == "Y", "UPS on bypass: the load is not protected"),
+            "bypass": (status.mode == "Y", tr("alarm_bypass")),
         }
         skip = {WARNING_OVERLOAD, WARNING_OVERTEMP}
         if status.on_battery:
             skip.add(WARNING_LOW_BATTERY)  # handled by the shutdown logic
         for i in status.warnings:
             if i not in skip:
-                conditions[f"warning:{i}"] = (True, f"UPS warning: {warning_text(i)}")
+                conditions[f"warning:{i}"] = (True, tr("alarm_warning", text=warning_text(i)))
         for key in self.alarms:  # warnings that went away
             conditions.setdefault(key, (False, ""))
         return conditions
@@ -273,9 +281,9 @@ class Engine:
             change = cond.update(raw, now, self.cfg.alerts.confirm_seconds)
             if change is True:
                 self._alarm_text[key] = text
-                events.append(Event(Kind.ALARM, now, f"Alarm - {text}"))
+                events.append(Event(Kind.ALARM, now, tr("ev_alarm", text=text)))
             elif change is False:
-                events.append(Event(Kind.ALARM_CLEARED, now, f"Cleared - {self._alarm_text.pop(key, key)}"))
+                events.append(Event(Kind.ALARM_CLEARED, now, tr("ev_alarm_cleared", text=self._alarm_text.pop(key, key))))
         return events
 
     def _schedule_heartbeat(self, now: dt.datetime) -> None:
@@ -293,16 +301,10 @@ class Engine:
             return []
         self._schedule_heartbeat(now)
         status = self.last_status
-        mode = MODES.get(status.mode or "", "?") if status else "?"
-        state = {
-            "ONLINE": "AC OK",
-            "ON_BATTERY": "ON BATTERY",
-            "COMM_LOST": "COMMUNICATION LOST",
-            "SHUTDOWN": "shutting down",
-            "UNKNOWN": "no data yet",
-        }[self.state]
+        mode = mode_text(status.mode) if status else "?"
+        state = tr(f"state_{self.state.lower()}")
         active = [self._alarm_text[k] for k, c in self.alarms.items() if c.active and k in self._alarm_text]
-        msg = f"Heartbeat - monitor active, {state}, mode {mode} ({self._summary(status)})"
+        msg = tr("ev_heartbeat", state=state, mode=mode, summary=self._summary(status))
         if active:
-            msg += "; active alarms: " + "; ".join(active)
+            msg += tr("ev_heartbeat_alarms", alarms="; ".join(active))
         return [Event(Kind.HEARTBEAT, now, msg)]

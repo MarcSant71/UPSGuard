@@ -35,6 +35,8 @@ LicenseFile={#Root}\LICENSE
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; The installer asks for the language (default: the Windows language).
+ShowLanguageDialog=yes
 ; Setup stops the service and the tray icons itself (PrepareToInstall).
 CloseApplications=no
 
@@ -50,6 +52,9 @@ english.SelectLanguageTitle=UPSGuard Setup
 english.SelectLanguageLabel=Select the language:
 
 [CustomMessages]
+; The language chosen in this installer is also the language of UPSGuard's messages and windows.
+brazilianportuguese.LangCode=pt
+english.LangCode=en
 brazilianportuguese.InstallingService=Instalando e iniciando o serviço UPSGuard...
 english.InstallingService=Installing and starting the UPSGuard service...
 brazilianportuguese.ServiceFailed=Não foi possível instalar o serviço UPSGuard (código %1).%n%nVeja C:\ProgramData\UPSGuard\upsguard.log, ou rode como administrador:%n"%2" service install
@@ -82,6 +87,9 @@ Name: "{autoprograms}\UPSGuard\{cm:DataShortcut}"; Filename: "{commonappdata}\UP
 Name: "{autoprograms}\UPSGuard\{cm:UninstallProgram,UPSGuard}"; Filename: "{uninstallexe}"
 
 [Registry]
+; Read by the service (which runs as SYSTEM, whose own language may differ), the icon and the
+; settings window.
+Root: HKLM; Subkey: "Software\UPSGuard"; ValueType: string; ValueName: "Language"; ValueData: "{cm:LangCode}"; Flags: uninsdeletekey
 ; The status icon starts for every user who logs in.
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "UPSGuard"; ValueData: """{app}\upsguardw.exe"" tray"; Flags: uninsdeletevalue
 

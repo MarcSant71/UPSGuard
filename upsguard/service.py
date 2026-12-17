@@ -6,7 +6,7 @@
 * ``sc control UPSGuard paramchange`` (``upsguard service reload``) re-reads the config without a
   restart; an invalid config is logged and the running one is kept.
 * Windows' pre-shutdown notice stops the monitor with time to send the last messages
-  ("Shutting down - Windows is shutting down").
+  ("Monitoring stopped: Windows is shutting down").
 * The service refuses to be registered from a folder that ordinary users can change, and refuses
   to run a shutdown script they can change (see ``winsec``): either would hand them SYSTEM rights.
 """
@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .actions import ShutdownActions
 from .config import DEFAULT_CONFIG_PATH, PROGRAM_DATA, Config, ConfigError, load
+from .i18n import tr
 from .monitor import Monitor
 from .recorder import setup_logging
 
@@ -131,14 +132,14 @@ if win32serviceutil is not None:
             self.stop_event.set()
 
         def SvcStop(self) -> None:  # noqa: N802
-            self._stop("monitor stopped")
+            self._stop(tr("reason_service_stopped"))
 
         def SvcShutdown(self) -> None:  # noqa: N802 - only if pre-shutdown was not delivered
-            self._stop("Windows is shutting down")
+            self._stop(tr("reason_windows_shutdown"))
 
         def SvcOtherEx(self, control: int, event_type: int, data: object) -> None:  # noqa: N802
             if control == win32service.SERVICE_CONTROL_PRESHUTDOWN:
-                self._stop("Windows is shutting down")
+                self._stop(tr("reason_windows_shutdown"))
             elif control == win32service.SERVICE_CONTROL_PARAMCHANGE:
                 self._reload()
 

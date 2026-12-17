@@ -37,7 +37,7 @@ def test_unsafe_script_is_refused_but_windows_still_shuts_down(tmp_path: Path) -
     rec = Recorder()
     actions = ShutdownActions(cfg, run=rec.run, spawn=rec.spawn, check_script=lambda p: f"{p} is writable")
     problems = actions.shutdown("x")
-    assert problems == [f"script not run: {script} is writable"]
+    assert problems == [f"program NOT run: {script} is writable"]
     assert rec.spawns == [] and len(rec.runs) == 1
     assert not actions.nas_script_started
 
@@ -58,7 +58,8 @@ def test_safe_script_runs(tmp_path: Path) -> None:
 def test_stop_reason_in_message() -> None:
     engine = Engine(Config())
     (event,) = engine.stop(at(0), "Windows is shutting down")
-    assert event.kind is Kind.STOPPED and event.message == "Shutting down - Windows is shutting down"
+    assert event.kind is Kind.STOPPED and event.message == "Monitoring stopped: Windows is shutting down"
+    assert engine.stop(at(0))[0].message == "Monitoring stopped"
 
 
 def test_reload_applies_new_settings_but_keeps_data_dir(tmp_path: Path) -> None:

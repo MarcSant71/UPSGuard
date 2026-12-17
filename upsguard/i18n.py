@@ -188,11 +188,152 @@ EN = {
 }
 
 
+# -- event messages (Telegram, pop-ups, log) ------------------------------------------------
+
+PT.update({
+    "ev_started": "Monitoramento iniciado ({summary})",
+    "ev_stopped": "Monitoramento parado",
+    "ev_stopped_reason": "Monitoramento parado: {reason}",
+    "reason_service_stopped": "serviço do UPSGuard parado",
+    "reason_windows_shutdown": "o Windows está desligando",
+    "ev_comm_restored": "Comunicação com o nobreak restabelecida ({summary})",
+    "ev_comm_lost": "Sem comunicação com o nobreak ({duration} sem resposta)",
+    "ev_comm_lost_on_battery": "; último estado conhecido: em bateria, a contagem para desligar continua",
+    "ev_power_fail": "Falta de energia - usando a bateria ({summary})",
+    "ev_power_restored": "Energia restabelecida ({summary})",
+    "ev_power_restored_after": "Energia restabelecida após {duration} em bateria ({summary})",
+    "ev_shutdown_cancelled": "Desligamento do PC cancelado: a energia voltou",
+    "ev_shutdown": "Desligando o PC - {reason} ({summary})",
+    "reason_on_battery": "{duration} em bateria",
+    "reason_battery_percent": "bateria em ~{percent}%",
+    "reason_battery_low": "o nobreak avisou bateria baixa",
+    "ev_alarm": "Alarme - {text}",
+    "ev_alarm_cleared": "Normalizado - {text}",
+    "alarm_fault": "Falha no nobreak: {fault}",
+    "alarm_fault_unknown": "informada pelo nobreak",
+    "alarm_overload": "Sobrecarga (carga {load}%)",
+    "alarm_overtemp": "Temperatura alta ({temp} °C)",
+    "alarm_bypass": "Nobreak em bypass: a carga não está protegida",
+    "alarm_warning": "Aviso do nobreak: {text}",
+    "ev_heartbeat": "Monitor ativo - {state}, modo {mode} ({summary})",
+    "ev_heartbeat_alarms": "; alarmes ativos: {alarms}",
+    "state_online": "energia OK",
+    "state_on_battery": "EM BATERIA",
+    "state_comm_lost": "SEM COMUNICAÇÃO",
+    "state_shutdown": "desligando",
+    "state_unknown": "ainda sem dados",
+    "sum_load": "carga {load}%",
+    "sum_input": "entrada {volts} V",
+    "bat_state_charging": "carregando",
+    "bat_state_charged": "carregada",
+    "bat_state_discharging": "descarregando",
+    "bat_state_unknown": "desconhecido",
+    "bat_unknown": "bateria {state}",
+    "bat_discharging": "bateria ~{percent}% ({volts} V/bateria)",
+    "bat_charged": "bateria 100% (carregada)",
+    "bat_charging": "bateria carregando (~{percent}% no fim da falta de energia)",
+    "bat_runtime": ", ~{duration} de autonomia",
+    "bat_volts": "{volts} V/bateria",
+    "no_data": "sem dados",
+    "dry_run": " [teste: nada foi executado]",
+    "note_windows_in": "o Windows desliga em {seconds} s",
+    "note_script_started": "programa de desligamento iniciado",
+    "note_script_refused": "programa NÃO executado: {problem}",
+    "note_script_failed": "não foi possível executar {script}",
+    "note_windows_refused": "o Windows recusou o comando de desligamento",
+    "note_windows_aborted": "desligamento do Windows cancelado",
+    "note_abort_failed": "não foi possível cancelar o desligamento do Windows (tarde demais?)",
+    "note_nas_already": "o programa de desligamento já tinha sido executado (ligue de novo o que ele desligou, como o NAS)",
+    "windows_comment": "UPSGuard: falta de energia ({reason}). O Windows desliga em {seconds} s.",
+    "popup_title": "UPSGuard",
+    "test_cli": "Mensagem de teste do UPSGuard {version} ({when})",
+})
+
+EN.update({
+    "ev_started": "Monitoring started ({summary})",
+    "ev_stopped": "Monitoring stopped",
+    "ev_stopped_reason": "Monitoring stopped: {reason}",
+    "reason_service_stopped": "UPSGuard service stopped",
+    "reason_windows_shutdown": "Windows is shutting down",
+    "ev_comm_restored": "Communication with the UPS restored ({summary})",
+    "ev_comm_lost": "Communication with the UPS lost ({duration} without reply)",
+    "ev_comm_lost_on_battery": "; last known state: on battery, the shutdown timer keeps running",
+    "ev_power_fail": "Power failure - running on battery ({summary})",
+    "ev_power_restored": "Power restored ({summary})",
+    "ev_power_restored_after": "Power restored after {duration} on battery ({summary})",
+    "ev_shutdown_cancelled": "PC shutdown cancelled: power restored",
+    "ev_shutdown": "Shutting the PC down - {reason} ({summary})",
+    "reason_on_battery": "{duration} on battery",
+    "reason_battery_percent": "battery at ~{percent}%",
+    "reason_battery_low": "the UPS reports battery low",
+    "ev_alarm": "Alarm - {text}",
+    "ev_alarm_cleared": "Cleared - {text}",
+    "alarm_fault": "UPS fault: {fault}",
+    "alarm_fault_unknown": "reported by the UPS",
+    "alarm_overload": "Overload (load {load}%)",
+    "alarm_overtemp": "High temperature ({temp} °C)",
+    "alarm_bypass": "UPS on bypass: the load is not protected",
+    "alarm_warning": "UPS warning: {text}",
+    "ev_heartbeat": "Monitor active - {state}, mode {mode} ({summary})",
+    "ev_heartbeat_alarms": "; active alarms: {alarms}",
+    "state_online": "power OK",
+    "state_on_battery": "ON BATTERY",
+    "state_comm_lost": "NO COMMUNICATION",
+    "state_shutdown": "shutting down",
+    "state_unknown": "no data yet",
+    "sum_load": "load {load}%",
+    "sum_input": "input {volts} V",
+    "bat_state_charging": "charging",
+    "bat_state_charged": "charged",
+    "bat_state_discharging": "discharging",
+    "bat_state_unknown": "unknown",
+    "bat_unknown": "battery {state}",
+    "bat_discharging": "battery ~{percent}% ({volts} V/battery)",
+    "bat_charged": "battery 100% (charged)",
+    "bat_charging": "battery charging (~{percent}% at the end of the outage)",
+    "bat_runtime": ", ~{duration} runtime",
+    "bat_volts": "{volts} V/battery",
+    "no_data": "no data",
+    "dry_run": " [test: nothing was run]",
+    "note_windows_in": "Windows shuts down in {seconds} s",
+    "note_script_started": "shutdown program started",
+    "note_script_refused": "program NOT run: {problem}",
+    "note_script_failed": "could not run {script}",
+    "note_windows_refused": "Windows refused the shutdown command",
+    "note_windows_aborted": "Windows shutdown cancelled",
+    "note_abort_failed": "could not cancel the Windows shutdown (too late?)",
+    "note_nas_already": "the shutdown program had already run (turn back on what it shut down, such as the NAS)",
+    "windows_comment": "UPSGuard: power failure ({reason}). Windows shuts down in {seconds} s.",
+    "popup_title": "UPSGuard",
+    "test_cli": "UPSGuard {version} test message ({when})",
+})
+
+REGISTRY_KEY = r"SOFTWARE\UPSGuard"  # HKLM; "Language" = "pt" or "en", written by the installer
+
+
+def _installed_language() -> str | None:
+    """The language chosen in the installer (readable by every account, the service's included)."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, REGISTRY_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, "Language")
+    except (ImportError, OSError):
+        return None
+    value = str(value).lower()[:2]
+    return value if value in ("pt", "en") else None
+
+
 def language() -> str:
-    """'pt' or 'en'. UPSGUARD_LANG overrides the Windows display language."""
+    """'pt' or 'en': UPSGUARD_LANG, else the installer's choice, else the Windows display language.
+    (The service runs as SYSTEM, whose display language may differ from the user's: the
+    installer's choice is what makes its messages follow the user.)"""
     forced = os.environ.get("UPSGUARD_LANG", "").lower()[:2]
     if forced in ("pt", "en"):
         return forced
+    installed = _installed_language()
+    if installed:
+        return installed
     try:
         lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
     except (AttributeError, OSError):
@@ -201,6 +342,22 @@ def language() -> str:
 
 
 _TEXTS = PT if language() == "pt" else EN
+
+
+def set_language(lang: str) -> None:
+    """Switch the texts (tests)."""
+    global _TEXTS
+    _TEXTS = PT if lang == "pt" else EN
+
+
+def current() -> str:
+    return "pt" if _TEXTS is PT else "en"
+
+
+def number(value: float, digits: int = 1) -> str:
+    """12.5 -> '12,5' in Portuguese, '12.5' in English."""
+    text = f"{value:.{digits}f}"
+    return text.replace(".", ",") if current() == "pt" else text
 
 
 def tr(key: str, **values: object) -> str:

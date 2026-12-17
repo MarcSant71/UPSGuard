@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 from .config import Config
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -65,15 +66,15 @@ class ShutdownActions:
             refused = self._check_script(script) if self._check_script else None
             if refused:
                 log.error("script NOT run: %s", refused)
-                problems.append(f"script not run: {refused}")
+                problems.append(tr("note_script_refused", problem=refused))
             elif self._start_script(script):
                 self.nas_script_started = True
             else:
-                problems.append(f"could not run {script}")
+                problems.append(tr("note_script_failed", script=script))
         if self._schedule_windows_shutdown(reason):
             self.windows_shutdown_pending = True
         else:
-            problems.append("Windows refused the shutdown command")
+            problems.append(tr("note_windows_refused"))
         return problems
 
     def cancel(self) -> list[str]:
@@ -81,12 +82,12 @@ class ShutdownActions:
         notes: list[str] = []
         if self.windows_shutdown_pending:
             if self._command([_system32("shutdown.exe"), "/a"]):
-                notes.append("Windows shutdown aborted")
+                notes.append(tr("note_windows_aborted"))
             else:
-                notes.append("could not abort the Windows shutdown (too late?)")
+                notes.append(tr("note_abort_failed"))
             self.windows_shutdown_pending = False
         if self.nas_script_started:
-            notes.append("the NAS was already told to shut down: turn it on again")
+            notes.append(tr("note_nas_already"))
             self.nas_script_started = False
         return notes
 
@@ -127,7 +128,7 @@ class ShutdownActions:
 
     def _schedule_windows_shutdown(self, reason: str) -> bool:
         seconds = self.cfg.shutdown.warning_seconds
-        comment = f"UPSGuard: power failure ({reason}). Shutting down in {seconds} s."
+        comment = tr("windows_comment", reason=reason, seconds=seconds)
         args = [_system32("shutdown.exe"), "/s", "/t", str(seconds), "/d", SHUTDOWN_REASON, "/c", comment]
         if seconds == 0:
             args.insert(2, "/f")  # with /t > 0, /f is already implied

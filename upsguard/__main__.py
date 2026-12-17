@@ -14,6 +14,7 @@ from pathlib import Path
 from . import __version__, service
 from .battery import BatteryTracker, runtime_minutes
 from .config import Config, ConfigError, load
+from .i18n import tr
 from .monitor import Monitor
 from .notify import DesktopNotifier, TelegramError, send_telegram
 from .recorder import setup_logging
@@ -40,7 +41,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     setup_logging(cfg.data_dir, args.verbose)
     stop = threading.Event()
     # The loop runs in a thread so Ctrl+C reaches the main thread and stops it cleanly
-    # (the "monitor stopped" message still goes out).
+    # (the "Monitoring stopped" message still goes out).
     worker = threading.Thread(target=Monitor(cfg).run, args=(stop,), name="monitor")
     worker.start()
     try:
@@ -147,7 +148,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 def cmd_test_notify(args: argparse.Namespace) -> int:
     cfg = _load_config(args)
     ok = True
-    text = f"Test message from UPSGuard {__version__} ({dt.datetime.now():%Y-%m-%d %H:%M})"
+    text = tr("test_cli", version=__version__, when=f"{dt.datetime.now():%Y-%m-%d %H:%M}")
     if cfg.telegram.enabled:
         try:
             prefix = cfg.telegram.prefix

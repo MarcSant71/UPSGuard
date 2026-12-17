@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 
+from .actions import ShutdownActions
 from .config import Config
 from .engine import Engine, Event, Kind
 from .notify import DesktopNotifier, TelegramNotifier
@@ -17,34 +18,15 @@ from .transport import TransportError, UpsHid
 log = logging.getLogger(__name__)
 
 
-class ShutdownActions:
-    """Stage 2: dry run only. Stage 3 adds running the NAS script and shutting Windows down."""
-
-    def __init__(self, cfg: Config) -> None:
-        self.cfg = cfg
-        if cfg.shutdown.enabled:
-            log.error("shutdown.enabled = true, but real shutdown actions are not implemented yet: dry run")
-
-    @property
-    def dry_run(self) -> bool:
-        return True
-
-    def run(self, event: Event) -> None:
-        script = self.cfg.shutdown.nas_script
-        if script:
-            log.warning("DRY RUN: would run %s", script)
-        log.warning("DRY RUN: would shut the PC down (%s)", event.reason)
-
-
 class Monitor:
-    def __init__(self, cfg: Config, ups: UpsHid | None = None) -> None:
+    def __init__(self, cfg: Config, ups: UpsHid | None = None, actions: ShutdownActions | None = None) -> None:
         self.cfg = cfg
         self.ups = ups or UpsHid()
         self.engine = Engine(cfg)
         self.telegram = TelegramNotifier(cfg.telegram)
         self.desktop = DesktopNotifier(cfg.desktop)
         self.recorder = Recorder(cfg.data_dir, cfg.log.history_interval)
-        self.actions = ShutdownActions(cfg)
+        self.actions = actions or ShutdownActions(cfg)
         self._open = False
 
     def poll(self) -> UpsStatus | None:
@@ -63,15 +45,25 @@ class Monitor:
     def dispatch(self, events: list[Event]) -> None:
         for event in events:
             message = event.message
-            if event.kind is Kind.SHUTDOWN and self.actions.dry_run:
-                message += " [dry run]"
+            if event.kind is Kind.SHUTDOWN:
+                notes = self.actions.shutdown(event.reason)
+                if self.actions.dry_run:
+                    message += " [dry run]"
+                else:
+                    sd = self.cfg.shutdown
+                    notes.insert(0, f"Windows shuts down in {sd.warning_seconds} s")
+                    if self.actions.nas_script_started:
+                        notes.insert(1, "NAS shutdown script started")
+                message += ". " + "; ".join(notes) if notes else ""
+            elif event.kind is Kind.SHUTDOWN_CANCELLED:
+                notes = self.actions.cancel()
+                if notes:
+                    message += ". " + "; ".join(notes)
             level = logging.WARNING if event.urgent else logging.INFO
             log.log(level, "%s: %s", event.kind.value, message)
             self.telegram.notify(message)
             if event.urgent:
                 self.desktop.notify(message)
-            if event.kind is Kind.SHUTDOWN:
-                self.actions.run(event)
 
     def run(self, stop: threading.Event) -> None:
         interval = self.cfg.ups.poll_interval
@@ -81,6 +73,8 @@ class Monitor:
         )  # fmt: skip
         if not self.cfg.telegram.enabled:
             log.warning("Telegram not configured: no messages will be sent")
+        if self.actions.dry_run:
+            log.warning("shutdown.enabled = false: shutdown actions are only logged (dry run)")
         self.telegram.start()
         try:
             status = self.poll()

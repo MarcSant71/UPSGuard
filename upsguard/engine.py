@@ -30,6 +30,7 @@ class Kind(enum.Enum):
     POWER_FAIL = "power_fail"
     POWER_RESTORED = "power_restored"
     SHUTDOWN = "shutdown"
+    SHUTDOWN_CANCELLED = "shutdown_cancelled"
     ALARM = "alarm"
     ALARM_CLEARED = "alarm_cleared"
     COMM_LOST = "comm_lost"
@@ -37,7 +38,7 @@ class Kind(enum.Enum):
     HEARTBEAT = "heartbeat"
 
 
-URGENT = {Kind.POWER_FAIL, Kind.POWER_RESTORED, Kind.SHUTDOWN, Kind.ALARM, Kind.COMM_LOST}
+URGENT = {Kind.POWER_FAIL, Kind.POWER_RESTORED, Kind.SHUTDOWN, Kind.SHUTDOWN_CANCELLED, Kind.ALARM, Kind.COMM_LOST}
 
 
 @dataclass(frozen=True)
@@ -187,7 +188,9 @@ class Engine:
             was = self._battery_started
             took = f" after {format_duration((now - was).total_seconds())} on battery" if was else ""
             events.append(Event(Kind.POWER_RESTORED, now, f"AC restored{took} ({summary(status)})"))
-            self.shutdown_requested = False
+            if self.shutdown_requested:
+                self.shutdown_requested = False
+                events.append(Event(Kind.SHUTDOWN_CANCELLED, now, "PC shutdown cancelled: AC restored"))
         if self.battery.since is not None:
             self._battery_started = self.battery.since
 

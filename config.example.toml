@@ -12,6 +12,10 @@ min_battery_percent = 20 # battery capacity
 on_low_battery_flag = true  # the UPS flags "battery low"
 # Run when the PC shutdown starts (e.g. to shut down a NAS). Empty: none.
 nas_script = 'C:\ProgramData\Scripts\nas_shutdown.bat'
+nas_timeout = 60         # seconds the script may run
+# Windows shows a countdown before shutting down (open programs are closed without
+# saving). If AC returns during it, the shutdown is cancelled.
+warning_seconds = 60
 # false: only log and notify what would be done (dry run).
 enabled = false
 # The UPS itself is never turned off: other equipment may stay on it.

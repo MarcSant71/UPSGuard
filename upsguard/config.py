@@ -35,6 +35,8 @@ class ShutdownSettings:
     min_battery_percent: int = 20  # ...or when the battery capacity drops to this...
     on_low_battery_flag: bool = True  # ...or when the UPS itself flags "battery low"
     nas_script: str = ""  # run when the PC shutdown starts (empty: none)
+    nas_timeout: float = 60.0  # seconds the script may run before it is abandoned
+    warning_seconds: int = 60  # Windows countdown before it shuts down (cancelled if AC returns)
     enabled: bool = False  # False: only log and notify what would be done
 
 
@@ -122,6 +124,10 @@ def validate(cfg: Config) -> None:
         raise ConfigError("ups.comm_lost_after must be at least twice ups.poll_interval")
     if cfg.shutdown.on_battery_minutes <= 0:
         raise ConfigError("shutdown.on_battery_minutes must be positive")
+    if not 0 <= cfg.shutdown.warning_seconds <= 600:
+        raise ConfigError("shutdown.warning_seconds must be between 0 and 600")
+    if cfg.shutdown.nas_timeout <= 0:
+        raise ConfigError("shutdown.nas_timeout must be positive")
     if not 0 <= cfg.shutdown.min_battery_percent <= 100:
         raise ConfigError("shutdown.min_battery_percent must be between 0 and 100")
     cfg.telegram.heartbeat  # noqa: B018 - raises on a bad time

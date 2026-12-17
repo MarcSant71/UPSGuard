@@ -103,8 +103,16 @@ def test_restore_after_shutdown_rearms(cfg: Config) -> None:
     engine = started(cfg)
     run(engine, [(t, status(t, on_battery=True)) for t in range(5, 130, 5)])
     assert engine.shutdown_requested
-    run(engine, [(130, status(130)), (135, status(135))])
+    events = run(engine, [(130, status(130)), (135, status(135))])
+    assert kinds(events) == [Kind.POWER_RESTORED, Kind.SHUTDOWN_CANCELLED]
     assert not engine.shutdown_requested and engine.state == "ONLINE"
+
+
+def test_restore_without_shutdown_cancels_nothing(cfg: Config) -> None:
+    engine = started(cfg)
+    run(engine, [(5, status(5, on_battery=True)), (10, status(10, on_battery=True))])
+    events = run(engine, [(15, status(15)), (20, status(20))])
+    assert kinds(events) == [Kind.POWER_RESTORED]
 
 
 def test_comm_lost_and_restored(cfg: Config) -> None:

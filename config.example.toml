@@ -23,7 +23,7 @@ overtemp_celsius = 55
 
 [telegram]
 bot_token = ""
-chat_id = ""
+chat_id = ""             # numeric chat id, not the bot's @name: send /start to the bot first
 prefix = "UPS"           # first word of every message
 heartbeat_time = "09:00" # daily "monitor active" message; "" disables it
 

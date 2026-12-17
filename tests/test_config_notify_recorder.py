@@ -42,6 +42,18 @@ def test_wrong_type_and_range(tmp_path: Path) -> None:
         load(path)
 
 
+@pytest.mark.parametrize("chat_id, ok", [("123456789", True), ("-1001234567890", True), ("@channel", True),
+                                         ("mybotname", False), ("12 34", False)])
+def test_chat_id_format(tmp_path: Path, chat_id: str, ok: bool) -> None:
+    path = tmp_path / "c.toml"
+    path.write_text(f'[telegram]\nchat_id = "{chat_id}"\n', encoding="utf-8")
+    if ok:
+        assert load(path).telegram.chat_id == chat_id
+    else:
+        with pytest.raises(ConfigError, match="numeric chat id"):
+            load(path)
+
+
 def test_missing_explicit_file_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(ConfigError):
         load(tmp_path / "nope.toml")

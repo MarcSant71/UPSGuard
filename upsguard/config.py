@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import re
 import sys
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
@@ -124,6 +125,12 @@ def validate(cfg: Config) -> None:
     if not 0 <= cfg.shutdown.min_battery_percent <= 100:
         raise ConfigError("shutdown.min_battery_percent must be between 0 and 100")
     cfg.telegram.heartbeat  # noqa: B018 - raises on a bad time
+    chat = cfg.telegram.chat_id
+    if chat and not re.fullmatch(r"-?\d+|@\w+", chat):
+        raise ConfigError(
+            f"telegram.chat_id must be the numeric chat id (e.g. 123456789, or -100... for a group), "
+            f"not {chat!r}: send /start to the bot, then read the id from its getUpdates"
+        )
 
 
 def load(path: Path | None = None) -> Config:

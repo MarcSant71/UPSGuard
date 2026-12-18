@@ -11,14 +11,14 @@ replacement: no Java, no Tomcat, no open network ports. [English below](#english
 
 ### O que ele faz
 
-- Lê o nobreak pela USB a cada 5 s, como **serviço do Windows**: funciona desde o boot, antes de
-  alguém entrar no Windows.
+- Lê o nobreak pela USB, como **serviço do Windows**: funciona desde o boot, antes de alguém
+  entrar no Windows.
 - Avisa no **Telegram** e com uma **janela na tela**: falta e volta de energia, desligamento,
   bateria baixa, sobrecarga, temperatura, falhas, perda de comunicação, e um "monitor ativo"
   diário.
-- Numa falta de energia longa **desliga o PC**: depois de 2 min em bateria, com 20 % de bateria
-  ou quando o nobreak avisa bateria baixa, o que vier primeiro. O Windows mostra uma contagem de
-  60 s, cancelada se a energia voltar.
+- Numa falta de energia longa **desliga o PC**: depois de um tempo em bateria, com uma
+  porcentagem de bateria ou quando o nobreak avisa bateria baixa, o que vier primeiro. O Windows
+  mostra uma contagem regressiva, cancelada se a energia voltar.
 - Executa um **programa seu** quando o desligamento começa (por exemplo, um `.bat` que desliga um
   NAS).
 - **Nunca desliga o nobreak**: o roteador e outros aparelhos ligados nele continuam funcionando
@@ -26,6 +26,8 @@ replacement: no Java, no Tomcat, no open network ports. [English below](#english
 - **Carga da bateria e autonomia** são as informadas pelo próprio nobreak, como no ViewPower,
   e o "desligar com X %" usa essa mesma carga.
 - Ícone na bandeja com o estado, e uma tela de configurações.
+- **Tudo é ajustável** na tela de configurações (veja [Primeira configuração](#primeira-configuração)):
+  os tempos de leitura, as regras de desligamento, os avisos e os limites de alerta.
 
 ### Por que trocar o ViewPower pelo UPSGuard
 
@@ -92,24 +94,49 @@ de não depender de certificado, e o "Desbloquear" é o único passo a mais que 
 
 Menu Iniciar → **UPSGuard - Configurações**. O Windows pede permissão de administrador. Os botões
 são os de sempre: **OK** salva e fecha, **Aplicar** salva e mantém a janela aberta, **Cancelar**
-fecha sem salvar. O serviço passa a usar as mudanças na hora, sem reiniciar.
+fecha sem salvar. O serviço passa a usar as mudanças na hora, sem reiniciar. Os valores entre
+parênteses são os padrões.
 
-- **Desligamento:** as regras acima e o programa a executar (**Procurar...**). **Salve o seu
-  `.bat` ou `.cmd` em `C:\ProgramData\UPSGuard\Scripts`**: a pasta é criada pelo instalador já
-  protegida, e o **Procurar...** abre nela (menu Iniciar → **UPSGuard - Scripts** também). Ao
-  copiar para lá, o Windows pede permissão de administrador. O arquivo roda como SYSTEM, então
-  um arquivo que qualquer programa seu pudesse trocar daria a esse programa acesso total ao PC:
-  numa pasta desprotegida (Área de Trabalho, Documentos, outro disco), a tela avisa e o UPSGuard
-  se recusa a executá-lo (o Windows é desligado do mesmo jeito). Prefira `.bat`/`.cmd`: um `.exe`
-  sem assinatura pode ser bloqueado pelo Controle Inteligente de Aplicativos do Windows.
-- **Avisos → Telegram:**
-  1. No Telegram, fale com o [@BotFather](https://t.me/BotFather), envie `/newbot` e copie o
-     **token**.
-  2. Abra o seu bot novo e envie `/start`.
-  3. Cole o token no UPSGuard e clique em **Detectar chat**, depois em **Enviar teste**.
-- **Nobreak:** a capacidade de cada bateria (Ah) e a potência do nobreak (W), usadas só se o
-  nobreak não informar a autonomia. Os padrões são os do TS Shara UPS Senno VT 3000
-  (6 × 12 V 9 Ah, 2700 W).
+- **Aba Desligamento:**
+  - **Desligar o PC** ligado ou desligado. Desligado, o UPSGuard só registra e avisa o que faria
+    (bom para testar).
+  - Desligar depois de **X minutos em bateria** (2), com **X % de bateria** (20) e/ou quando o
+    **nobreak avisar bateria baixa** (sim): vale o que vier primeiro.
+  - **Contagem regressiva** do Windows antes de desligar (60 s). Programas abertos são fechados
+    sem salvar.
+  - O **programa a executar** quando o desligamento começa (**Procurar...**) e quanto tempo ele
+    pode levar (60 s).
+
+    **Salve o seu `.bat` ou `.cmd` em `C:\ProgramData\UPSGuard\Scripts`**: a pasta é criada pelo
+    instalador já protegida, e o **Procurar...** abre nela (menu Iniciar → **UPSGuard -
+    Scripts** também). Ao copiar para lá, o Windows pede permissão de administrador. O arquivo
+    roda como SYSTEM, então um arquivo que qualquer programa seu pudesse trocar daria a esse
+    programa acesso total ao PC: numa pasta desprotegida (Área de Trabalho, Documentos, outro
+    disco), a tela avisa e o UPSGuard se recusa a executá-lo (o Windows é desligado do mesmo
+    jeito). Prefira `.bat`/`.cmd`: um `.exe` sem assinatura pode ser bloqueado pelo Controle
+    Inteligente de Aplicativos do Windows.
+- **Aba Avisos:**
+  - **Telegram:**
+    1. No Telegram, fale com o [@BotFather](https://t.me/BotFather), envie `/newbot` e copie o
+       **token**.
+    2. Abra o seu bot novo e envie `/start`.
+    3. Cole o token no UPSGuard e clique em **Detectar chat**, depois em **Enviar teste**.
+
+    Também dá para mudar a **primeira palavra** das mensagens (`UPS`), útil com mais de um PC no
+    mesmo bot, e o **horário do "monitor ativo"** diário (09:00; vazio desliga).
+  - **Janela na tela:** ligada ou desligada (ligada), e em quantos segundos ela fecha sozinha
+    (0 = fica até clicar em OK).
+  - **Limites:** **sobrecarga** em % de carga (90), **temperatura** do nobreak (55 °C) e por
+    quanto tempo uma situação precisa durar para virar aviso (5 s), o que evita avisos por
+    oscilações rápidas.
+- **Aba Nobreak:**
+  - **Intervalo de leitura** do nobreak (5 s).
+  - Depois de quanto tempo sem resposta ele avisa **perda de comunicação** (30 s).
+  - De quanto em quanto tempo grava uma linha no **histórico** (60 s). Eventos são sempre
+    gravados.
+  - A capacidade de cada bateria (Ah) e a potência do nobreak (W), usadas só se o nobreak não
+    informar a autonomia. Os padrões são os do TS Shara UPS Senno VT 3000 (6 × 12 V 9 Ah,
+    2700 W).
 
 ### Ícone na bandeja
 
@@ -131,7 +158,7 @@ a barra se quiser vê-lo sempre.
 | `C:\Program Files\UPSGuard` | o programa |
 | `C:\ProgramData\UPSGuard\Data\config.toml` | a configuração. Só administradores leem: ela guarda o token do Telegram |
 | `C:\ProgramData\UPSGuard\Data\upsguard.log` | o log |
-| `C:\ProgramData\UPSGuard\Data\history-AAAA-MM.csv` | o histórico (uma linha por minuto e cada evento) |
+| `C:\ProgramData\UPSGuard\Data\history-AAAA-MM.csv` | o histórico (uma linha por minuto, ajustável, e cada evento) |
 | `C:\ProgramData\UPSGuard\Data\nas_shutdown.log` | a saída do programa executado no desligamento |
 | `C:\ProgramData\UPSGuard\Scripts` | o seu programa para o desligamento (`.bat`, `.cmd`) |
 
@@ -163,12 +190,12 @@ Num terminal, em `C:\Program Files\UPSGuard` (o `-m upsguard` vem sempre depois 
 
 ### What it does
 
-- Reads the UPS over USB every 5 s as a **Windows service**, from boot, before anyone logs in.
+- Reads the UPS over USB as a **Windows service**, from boot, before anyone logs in.
 - Alerts on **Telegram** and with an **on-screen window**: power failure and return, shutdown,
   battery low, overload, temperature, faults, lost communication, and a daily "monitor active".
-- On a long power failure it **shuts the PC down**: after 2 min on battery, at 20 % battery or
-  when the UPS reports battery low, whichever comes first. Windows shows a 60 s countdown, which
-  is cancelled if power returns.
+- On a long power failure it **shuts the PC down**: after some time on battery, at a battery
+  percentage or when the UPS reports battery low, whichever comes first. Windows shows a
+  countdown, which is cancelled if power returns.
 - Runs **a program of yours** when the shutdown starts (for example a `.bat` that shuts a NAS
   down).
 - **Never turns the UPS off**: the router and anything else on it stay powered as long as the
@@ -176,6 +203,8 @@ Num terminal, em `C:\Program Files\UPSGuard` (o `-m upsguard` vem sempre depois 
 - **Battery charge and runtime** are the ones the UPS itself reports, as in ViewPower, and
   "shut down at X %" uses that same charge.
 - Tray icon with the current state, and a settings window.
+- **Everything is adjustable** in the settings window (see [First setup](#first-setup)): polling
+  times, shutdown rules, alerts and alert limits.
 
 ### Why switch from ViewPower to UPSGuard
 
@@ -240,23 +269,43 @@ away for free makes no sense. The zip with the official Python avoids needing a 
 
 Start menu → **UPSGuard - Settings** (asks for administrator rights). **OK** saves and closes,
 **Apply** saves and keeps the window open, **Cancel** closes without saving. The service picks up
-changes at once, without a restart.
+changes at once, without a restart. Defaults are in brackets.
 
-- **Shutdown:** the rules above and the program to run (**Browse...**). **Save your `.bat` or
-  `.cmd` in `C:\ProgramData\UPSGuard\Scripts`**: the installer creates it already protected,
-  and **Browse...** opens there (also Start menu → **UPSGuard - Scripts**). Copying a file there
-  asks for administrator rights. The file runs as SYSTEM, so a file any of your programs could
-  replace would give that program full control of the PC: in an unprotected folder (Desktop,
-  Documents, another drive) the window warns you and UPSGuard refuses to run it (Windows is still
-  shut down). Prefer `.bat`/`.cmd`: an unsigned `.exe` may be blocked by Windows' Smart App
-  Control.
-- **Alerts → Telegram:**
-  1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the
-     **token**.
-  2. Open your new bot and send `/start`.
-  3. Paste the token into UPSGuard and click **Detect chat**, then **Send test**.
-- **UPS:** the capacity of each battery (Ah) and the UPS rating (W), used only if the UPS gives
-  no runtime. The defaults match the TS Shara UPS Senno VT 3000 (6 × 12 V 9 Ah, 2700 W).
+- **Shutdown tab:**
+  - **Shut the PC down** on or off. Off, UPSGuard only logs and tells you what it would do (good
+    for testing).
+  - Shut down after **X minutes on battery** (2), at **X % battery** (20) and/or when the **UPS
+    reports battery low** (yes): whichever comes first.
+  - Windows' **countdown** before shutting down (60 s). Open programs are closed without saving.
+  - The **program to run** when the shutdown starts (**Browse...**) and how long it may take
+    (60 s).
+
+    **Save your `.bat` or `.cmd` in `C:\ProgramData\UPSGuard\Scripts`**: the installer creates
+    it already protected, and **Browse...** opens there (also Start menu → **UPSGuard -
+    Scripts**). Copying a file there asks for administrator rights. The file runs as SYSTEM, so
+    a file any of your programs could replace would give that program full control of the PC: in
+    an unprotected folder (Desktop, Documents, another drive) the window warns you and UPSGuard
+    refuses to run it (Windows is still shut down). Prefer `.bat`/`.cmd`: an unsigned `.exe` may
+    be blocked by Windows' Smart App Control.
+- **Alerts tab:**
+  - **Telegram:**
+    1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the
+       **token**.
+    2. Open your new bot and send `/start`.
+    3. Paste the token into UPSGuard and click **Detect chat**, then **Send test**.
+
+    You can also change the **first word** of the messages (`UPS`), useful with several PCs on
+    one bot, and the time of the daily **"monitor active"** message (09:00; empty turns it off).
+  - **On-screen window:** on or off (on), and after how many seconds it closes by itself
+    (0 = stays until you click OK).
+  - **Limits:** **overload** as % of load (90), UPS **temperature** (55 °C), and how long a
+    condition must last before it is reported (5 s), which avoids alerts for brief glitches.
+- **UPS tab:**
+  - How often the UPS is **read** (5 s).
+  - After how long without a reply it reports **lost communication** (30 s).
+  - How often a row is written to the **history** (60 s). Events are always recorded.
+  - The capacity of each battery (Ah) and the UPS rating (W), used only if the UPS gives no
+    runtime. The defaults match the TS Shara UPS Senno VT 3000 (6 × 12 V 9 Ah, 2700 W).
 
 ### Tray icon
 
@@ -278,7 +327,7 @@ to keep it visible.
 | `C:\Program Files\UPSGuard` | the program |
 | `C:\ProgramData\UPSGuard\Data\config.toml` | the settings. Only administrators can read it: it holds the Telegram token |
 | `C:\ProgramData\UPSGuard\Data\upsguard.log` | the log |
-| `C:\ProgramData\UPSGuard\Data\history-YYYY-MM.csv` | history (one row a minute, plus every event) |
+| `C:\ProgramData\UPSGuard\Data\history-YYYY-MM.csv` | history (one row a minute, adjustable, plus every event) |
 | `C:\ProgramData\UPSGuard\Data\nas_shutdown.log` | output of the program run at shutdown |
 | `C:\ProgramData\UPSGuard\Scripts` | your program for the shutdown (`.bat`, `.cmd`) |
 

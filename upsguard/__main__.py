@@ -258,6 +258,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("tray", help="show the status icon in the notification area")
     p.set_defaults(func=cmd_tray)
 
+    p = sub.add_parser("setup", help="install or upgrade UPSGuard from this folder (asks for administrator rights)")
+    p.set_defaults(func=lambda _args: __import__("upsguard.installer", fromlist=["setup"]).setup())
+
+    p = sub.add_parser("uninstall", help="remove UPSGuard (asks for administrator rights)")
+    p.set_defaults(func=lambda _args: __import__("upsguard.installer", fromlist=["uninstall"]).uninstall())
+
     # Used by Windows to start the service; not meant to be run by hand.
     p = sub.add_parser("service-host")
     p.set_defaults(func=lambda _args: service.host())

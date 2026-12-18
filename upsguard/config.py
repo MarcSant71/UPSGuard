@@ -16,8 +16,13 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover
     import tomli as tomllib
 
+# C:\ProgramData\UPSGuard: only SYSTEM and Administrators can change anything in it.
+#   Data\     config.toml, upsguard.log, history-YYYY-MM.csv, status.json, nas_shutdown.log
+#   Scripts\  the program to run when the shutdown starts (the place the settings suggest)
 PROGRAM_DATA = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "UPSGuard"
-DEFAULT_CONFIG_PATH = PROGRAM_DATA / "config.toml"
+DATA_DIR = PROGRAM_DATA / "Data"
+SCRIPTS_DIR = PROGRAM_DATA / "Scripts"
+DEFAULT_CONFIG_PATH = DATA_DIR / "config.toml"
 
 
 class ConfigError(ValueError):
@@ -88,7 +93,7 @@ class DesktopSettings:
 
 @dataclass
 class LogSettings:
-    data_dir: str = str(PROGRAM_DATA)  # log, history CSV and status.json
+    data_dir: str = str(DATA_DIR)  # log, history CSV and status.json
     history_interval: float = 60.0  # seconds between history rows (events are always recorded)
 
 

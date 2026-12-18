@@ -1,6 +1,7 @@
-# Builds the Windows installer on GitHub's servers, from the code in this repository:
-# tests, PyInstaller and Inno Setup, the same steps as packaging\build.ps1 on a PC.
-# The installer is kept as a downloadable artifact of the run (Actions tab).
+# Builds UPSGuard on GitHub's servers, from the code in this repository: the tests, then
+# packaging\build.ps1 (official embeddable Python + UPSGuard's files, packed as a zip with its
+# installer script). The zip is kept as a downloadable artifact of the run (Actions tab);
+# nothing is published.
 name: build
 
 on:
@@ -14,14 +15,15 @@ permissions:
   contents: read
 
 jobs:
-  installer:
+  zip:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      # The same Python as the embeddable one in build.ps1: compiled files, wheels and tkinter match.
+      - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: "3.12.10"
 
       - name: Python environment (.venv, as build.ps1 expects)
         run: |
@@ -29,17 +31,14 @@ jobs:
           .\.venv\Scripts\python -m pip install --upgrade pip
           .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 
-      - name: Inno Setup 6
-        run: choco install innosetup --yes --no-progress
-
-      - name: Tests, PyInstaller and installer
+      - name: Tests and the zip
         run: .\packaging\build.ps1
 
-      - name: Installer SHA-256
-        run: Get-FileHash dist\UPSGuard-Setup-*.exe -Algorithm SHA256 | Format-List Path, Hash
+      - name: Zip SHA-256
+        run: Get-FileHash dist\UPSGuard-*.zip -Algorithm SHA256 | Format-List Path, Hash
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
-          name: UPSGuard-Setup
-          path: dist/UPSGuard-Setup-*.exe
+          name: UPSGuard-zip
+          path: dist/UPSGuard-*.zip
           if-no-files-found: error

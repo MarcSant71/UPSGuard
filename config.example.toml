@@ -1,4 +1,4 @@
-# UPSGuard settings. Copy to C:\ProgramData\UPSGuard\config.toml (or pass --config).
+# UPSGuard settings. Copy to C:\ProgramData\UPSGuard\Data\config.toml (or pass --config).
 # The real file holds the Telegram token: keep it readable only by SYSTEM and Administrators.
 
 [ups]
@@ -11,7 +11,7 @@ on_battery_minutes = 2   # time on battery
 min_battery_percent = 20 # battery capacity
 on_low_battery_flag = true  # the UPS flags "battery low"
 # Run when the PC shutdown starts (e.g. to shut down a NAS). Empty: none.
-nas_script = 'C:\ProgramData\Scripts\nas_shutdown.bat'
+nas_script = 'C:\ProgramData\UPSGuard\Scripts\nas_shutdown.bat'
 nas_timeout = 60         # seconds the script may run
 # Windows shows a countdown before shutting down (open programs are closed without
 # saving). If AC returns during it, the shutdown is cancelled.
@@ -42,5 +42,5 @@ enabled = true           # pop-up on the active console session (works from a se
 timeout = 0              # seconds before it closes by itself; 0 = stays until OK
 
 [log]
-data_dir = 'C:\ProgramData\UPSGuard'  # log, history CSV and status.json
+data_dir = 'C:\ProgramData\UPSGuard\Data'  # log, history CSV and status.json
 history_interval = 60    # seconds between history rows; events are always recorded

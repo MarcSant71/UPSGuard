@@ -31,16 +31,26 @@ replacement: no Java, no Tomcat, no open network ports. [English below](#english
 
 1. **Desinstale o ViewPower**, se estiver instalado: dois programas não devem cuidar do mesmo
    nobreak.
-2. Baixe o `UPSGuard-Setup-x.y.z.exe` na página
-   [Releases](https://github.com/MarcSant71/UPSGuard/releases) e dê dois cliques.
-3. **Aviso do SmartScreen:** o instalador não tem assinatura digital paga, então o Windows
-   pode mostrar "O Windows protegeu o computador". Clique em **Mais informações → Executar assim
-   mesmo**. O código está todo aqui no GitHub, e o instalador é gerado a partir dele.
-4. Avançar, Avançar, Concluir. Deixe marcada a opção **Abrir as configurações** no fim.
+2. Baixe o `UPSGuard-x.y.z.zip` na página
+   [Releases](https://github.com/MarcSant71/UPSGuard/releases).
+3. Clique com o botão direito no zip → **Extrair tudo**.
+4. Na pasta extraída, dê dois cliques em **`Instalar - Install.cmd`** e aceite o pedido de
+   administrador do Windows. Na primeira instalação ele pergunta o idioma.
+5. No fim, responda **Sim** para abrir as configurações.
 
-O instalador põe o programa em `C:\Program Files\UPSGuard`, instala e inicia o serviço, e liga o
-ícone da bandeja para todos os usuários. Para atualizar, rode a versão nova por cima: a
-configuração é mantida.
+O instalador põe o programa em `C:\Program Files\UPSGuard`, instala e inicia o serviço, liga o
+ícone da bandeja para todos os usuários, cria os atalhos no menu Iniciar e a entrada em
+Configurações → Aplicativos. Depois, a pasta extraída e o zip podem ser apagados.
+
+**Para atualizar**, faça o mesmo com o zip da versão nova: a configuração e o idioma são mantidos.
+A versão 0.1.x (instalador `.exe`) é atualizada do mesmo jeito, e o que ela deixou é removido.
+
+**Por que um zip e não um instalador `.exe`:** o Windows 11 com o **Controle Inteligente de
+Aplicativos** bloqueia programas sem assinatura digital paga que a Microsoft ainda não conhece, e
+um instalador ou programa novo do UPSGuard seria um deles a cada versão. No zip, os programas
+`upsguard.exe` e `upsguardw.exe` são o **Python oficial** (python.org), assinado pela Python
+Software Foundation, só com outro nome; o UPSGuard em si são arquivos `.py`, como o ViewPower é
+feito de arquivos Java rodando no Java. Nada é bloqueado e não há aviso do SmartScreen.
 
 ### Primeira configuração
 
@@ -48,11 +58,14 @@ Menu Iniciar → **UPSGuard - Configurações**. O Windows pede permissão de ad
 são os de sempre: **OK** salva e fecha, **Aplicar** salva e mantém a janela aberta, **Cancelar**
 fecha sem salvar. O serviço passa a usar as mudanças na hora, sem reiniciar.
 
-- **Desligamento:** as regras acima e o programa a executar (**Procurar...**). O arquivo precisa
-  estar numa pasta que só administradores conseguem alterar, como `C:\ProgramData\Scripts`. Ele
-  roda como SYSTEM, então um arquivo que qualquer programa seu pudesse trocar daria a esse
-  programa acesso total ao PC. A tela avisa, e o UPSGuard se recusa a executar um arquivo
-  desprotegido (o Windows é desligado do mesmo jeito).
+- **Desligamento:** as regras acima e o programa a executar (**Procurar...**). **Salve o seu
+  `.bat` ou `.cmd` em `C:\ProgramData\UPSGuard\Scripts`**: a pasta é criada pelo instalador já
+  protegida, e o **Procurar...** abre nela (menu Iniciar → **UPSGuard - Scripts** também). Ao
+  copiar para lá, o Windows pede permissão de administrador. O arquivo roda como SYSTEM, então
+  um arquivo que qualquer programa seu pudesse trocar daria a esse programa acesso total ao PC:
+  numa pasta desprotegida (Área de Trabalho, Documentos, outro disco), a tela avisa e o UPSGuard
+  se recusa a executá-lo (o Windows é desligado do mesmo jeito). Prefira `.bat`/`.cmd`: um `.exe`
+  sem assinatura pode ser bloqueado pelo Controle Inteligente de Aplicativos do Windows.
 - **Avisos → Telegram:**
   1. No Telegram, fale com o [@BotFather](https://t.me/BotFather), envie `/newbot` e copie o
      **token**.
@@ -80,30 +93,32 @@ a barra se quiser vê-lo sempre.
 | Pasta | Conteúdo |
 |---|---|
 | `C:\Program Files\UPSGuard` | o programa |
-| `C:\ProgramData\UPSGuard\config.toml` | a configuração. Só administradores leem: ela guarda o token do Telegram |
-| `C:\ProgramData\UPSGuard\upsguard.log` | o log |
-| `C:\ProgramData\UPSGuard\history-AAAA-MM.csv` | o histórico (uma linha por minuto e cada evento) |
-| `C:\ProgramData\UPSGuard\nas_shutdown.log` | a saída do programa executado no desligamento |
+| `C:\ProgramData\UPSGuard\Data\config.toml` | a configuração. Só administradores leem: ela guarda o token do Telegram |
+| `C:\ProgramData\UPSGuard\Data\upsguard.log` | o log |
+| `C:\ProgramData\UPSGuard\Data\history-AAAA-MM.csv` | o histórico (uma linha por minuto e cada evento) |
+| `C:\ProgramData\UPSGuard\Data\nas_shutdown.log` | a saída do programa executado no desligamento |
+| `C:\ProgramData\UPSGuard\Scripts` | o seu programa para o desligamento (`.bat`, `.cmd`) |
 
 Todas as opções, inclusive as que não aparecem na tela, estão explicadas em
 [config.example.toml](config.example.toml).
 
 ### Desinstalar
 
-Configurações do Windows → Aplicativos → **UPSGuard** → Desinstalar. O serviço, o ícone e os
-atalhos são removidos. No fim, o desinstalador pergunta se também deve apagar
-`C:\ProgramData\UPSGuard` (configuração, log e histórico).
+Configurações do Windows → Aplicativos → **UPSGuard** → Desinstalar, ou menu Iniciar →
+**Desinstalar o UPSGuard**. O serviço, o ícone, os atalhos e o programa são removidos. No fim, o desinstalador pergunta se também deve apagar
+`C:\ProgramData\UPSGuard` (configuração, log, histórico e scripts).
 
 ### Linha de comando
 
-`upsguard.exe` fica em `C:\Program Files\UPSGuard`:
+Num terminal, em `C:\Program Files\UPSGuard` (o `-m upsguard` vem sempre depois de
+`upsguard.exe`, porque o programa é o Python oficial):
 
 ```
-upsguard status [--watch]       estado do nobreak (lido do serviço)
-upsguard test-notify            mensagem de teste no Telegram e na tela (administrador)
-upsguard service status         estado do serviço
-upsguard service reload         recarrega a configuração (administrador)
-upsguard settings               abre a tela de configurações
+.\upsguard.exe -m upsguard status [--watch]    estado do nobreak (lido do serviço)
+.\upsguard.exe -m upsguard test-notify         mensagem de teste no Telegram e na tela (administrador)
+.\upsguard.exe -m upsguard service status      estado do serviço
+.\upsguard.exe -m upsguard service reload      recarrega a configuração (administrador)
+.\upsguard.exe -m upsguard settings            abre a tela de configurações
 ```
 
 ---
@@ -129,16 +144,26 @@ upsguard settings               abre a tela de configurações
 ### Installing
 
 1. **Uninstall ViewPower** if it is installed: two programs should not manage the same UPS.
-2. Download `UPSGuard-Setup-x.y.z.exe` from
-   [Releases](https://github.com/MarcSant71/UPSGuard/releases) and double-click it.
-3. **SmartScreen:** the installer has no paid code-signing certificate, so Windows may say
-   "Windows protected your PC". Click **More info → Run anyway**. All the code is here on GitHub,
-   and the installer is built from it.
-4. Next, Next, Finish. Leave **Open the settings** ticked at the end.
+2. Download `UPSGuard-x.y.z.zip` from
+   [Releases](https://github.com/MarcSant71/UPSGuard/releases).
+3. Right-click the zip → **Extract All**.
+4. In the extracted folder, double-click **`Instalar - Install.cmd`** and accept Windows'
+   administrator prompt. The first time, it asks for the language.
+5. At the end, answer **Yes** to open the settings.
 
 The installer puts the program in `C:\Program Files\UPSGuard`, installs and starts the service,
-and starts the tray icon for every user. To update, run the new version over it: the settings
-are kept.
+starts the tray icon for every user, and creates the Start menu shortcuts and the entry in
+Settings → Apps. The extracted folder and the zip can be deleted afterwards.
+
+**To update**, do the same with the new version's zip: the settings and the language are kept.
+Version 0.1.x (`.exe` installer) is updated the same way, and what it left behind is removed.
+
+**Why a zip and not a setup `.exe`:** Windows 11's **Smart App Control** blocks programs without
+a paid code signature that Microsoft does not know yet, and every new UPSGuard installer or
+program would be one. In the zip, `upsguard.exe` and `upsguardw.exe` are the **official Python**
+(python.org), signed by the Python Software Foundation, only renamed; UPSGuard itself is `.py`
+files, just as ViewPower is Java files run by Java. Nothing is blocked and there is no
+SmartScreen warning.
 
 ### First setup
 
@@ -146,10 +171,14 @@ Start menu → **UPSGuard - Settings** (asks for administrator rights). **OK** s
 **Apply** saves and keeps the window open, **Cancel** closes without saving. The service picks up
 changes at once, without a restart.
 
-- **Shutdown:** the rules above and the program to run (**Browse...**). It must be in a folder
-  only administrators can change, such as `C:\ProgramData\Scripts`. It runs as SYSTEM, so a file
-  any of your programs could replace would give that program full control of the PC. The window
-  warns you, and UPSGuard refuses to run an unprotected file (Windows is still shut down).
+- **Shutdown:** the rules above and the program to run (**Browse...**). **Save your `.bat` or
+  `.cmd` in `C:\ProgramData\UPSGuard\Scripts`**: the installer creates it already protected,
+  and **Browse...** opens there (also Start menu → **UPSGuard - Scripts**). Copying a file there
+  asks for administrator rights. The file runs as SYSTEM, so a file any of your programs could
+  replace would give that program full control of the PC: in an unprotected folder (Desktop,
+  Documents, another drive) the window warns you and UPSGuard refuses to run it (Windows is still
+  shut down). Prefer `.bat`/`.cmd`: an unsigned `.exe` may be blocked by Windows' Smart App
+  Control.
 - **Alerts → Telegram:**
   1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the
      **token**.
@@ -176,30 +205,32 @@ to keep it visible.
 | Folder | Contents |
 |---|---|
 | `C:\Program Files\UPSGuard` | the program |
-| `C:\ProgramData\UPSGuard\config.toml` | the settings. Only administrators can read it: it holds the Telegram token |
-| `C:\ProgramData\UPSGuard\upsguard.log` | the log |
-| `C:\ProgramData\UPSGuard\history-YYYY-MM.csv` | history (one row a minute, plus every event) |
-| `C:\ProgramData\UPSGuard\nas_shutdown.log` | output of the program run at shutdown |
+| `C:\ProgramData\UPSGuard\Data\config.toml` | the settings. Only administrators can read it: it holds the Telegram token |
+| `C:\ProgramData\UPSGuard\Data\upsguard.log` | the log |
+| `C:\ProgramData\UPSGuard\Data\history-YYYY-MM.csv` | history (one row a minute, plus every event) |
+| `C:\ProgramData\UPSGuard\Data\nas_shutdown.log` | output of the program run at shutdown |
+| `C:\ProgramData\UPSGuard\Scripts` | your program for the shutdown (`.bat`, `.cmd`) |
 
 Every option, including those not in the window, is explained in
 [config.example.toml](config.example.toml).
 
 ### Uninstalling
 
-Windows Settings → Apps → **UPSGuard** → Uninstall. The service, the icon and the shortcuts are
-removed. At the end you are asked whether to delete `C:\ProgramData\UPSGuard` too (settings, log,
-history).
+Windows Settings → Apps → **UPSGuard** → Uninstall, or Start menu → **Uninstall UPSGuard**.
+The service, the icon, the shortcuts and the program are removed. At the end you are asked whether to delete `C:\ProgramData\UPSGuard` too (settings, log,
+history, scripts).
 
 ### Command line
 
-`upsguard.exe` is in `C:\Program Files\UPSGuard`:
+In a terminal, in `C:\Program Files\UPSGuard` (`-m upsguard` always follows `upsguard.exe`,
+because the program is the official Python):
 
 ```
-upsguard status [--watch]       UPS status (as the service sees it)
-upsguard test-notify            Telegram and on-screen test message (administrator)
-upsguard service status         service state
-upsguard service reload         reload the settings (administrator)
-upsguard settings               open the settings window
+.\upsguard.exe -m upsguard status [--watch]    UPS status (as the service sees it)
+.\upsguard.exe -m upsguard test-notify         Telegram and on-screen test message (administrator)
+.\upsguard.exe -m upsguard service status      service state
+.\upsguard.exe -m upsguard service reload      reload the settings (administrator)
+.\upsguard.exe -m upsguard settings            open the settings window
 ```
 
 ---
@@ -217,8 +248,8 @@ protocolo Voltronic ou Megatec devem funcionar. O UPSGuard só envia consultas d
 
 ## Development
 
-Python 3.12 on Windows (3.10+ works for the code; building needs Tcl/Tk, which the python.org
-installer includes).
+Python 3.12.10 from python.org on Windows (3.10+ works for the code; the build uses the
+embeddable Python of the same version and copies Tcl/Tk from the full one).
 
 ```
 py -3.12 -m venv .venv
@@ -232,20 +263,23 @@ copy config.example.toml config.toml
 # protocol discovery (read-only)
 .venv\Scripts\python tools\probe.py
 
-# build dist\upsguard\ and dist\UPSGuard-Setup-x.y.z.exe (needs Inno Setup 6:
-#   winget install --id JRSoftware.InnoSetup --exact)
+# build dist\embedded\ (the program folder) and dist\UPSGuard-x.y.z.zip
 .\packaging\build.ps1
+
+# install that build, as the zip's "Instalar - Install.cmd" does (asks for administrator rights)
+dist\embedded\upsguard.exe -m upsguard setup
 ```
 
-`packaging\install-dev.ps1` (administrator) installs a build as the service without the
-installer. The tray icons are drawn by `tools\make_icons.py`.
+GitHub Actions runs the same build on every push (`.github/workflows/build.yml`). The tray icons
+are drawn by `tools\make_icons.py`.
 
 ## Credits
 
 Protocol knowledge from [Network UPS Tools](https://networkupstools.org/) (`nutdrv_qx`, `cypress`
 and `voltronic` subdrivers). USB access through [hidapi](https://github.com/trezor/cython-hidapi).
-Windows service and tray through [pywin32](https://github.com/mhammond/pywin32). Installer made
-with [Inno Setup](https://jrsoftware.org/isinfo.php).
+Windows service and tray through [pywin32](https://github.com/mhammond/pywin32). Runs on the
+[embeddable Python](https://docs.python.org/3/using/windows.html#the-embeddable-package) from
+python.org.
 
 ## License
 

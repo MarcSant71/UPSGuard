@@ -9,7 +9,7 @@ import pytest
 
 from upsguard import service
 from upsguard.actions import ShutdownActions
-from upsguard.config import PROGRAM_DATA, Config, load
+from upsguard.config import DATA_DIR, PROGRAM_DATA, Config, load
 from upsguard.engine import Engine, Kind
 from upsguard.monitor import Monitor
 
@@ -82,7 +82,7 @@ def test_reload_applies_new_settings_but_keeps_data_dir(tmp_path: Path) -> None:
 def test_service_config_uses_program_data(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     path.write_text('[log]\ndata_dir = "data"\n', encoding="utf-8")
-    assert service.load_service_config(path).data_dir == PROGRAM_DATA
+    assert service.load_service_config(path).data_dir == DATA_DIR
 
 
 def test_starter_config_enables_shutdown(tmp_path: Path) -> None:
@@ -125,3 +125,34 @@ def test_changed_settings_hides_the_token() -> None:
     assert changes == ["telegram.bot_token changed", "telegram.heartbeat_time '09:00' -> '09:05'"]
     assert not any("secret" in c for c in changes)
     assert changed_settings(old, Config()) == []
+
+
+def test_commands_of_the_embedded_python(monkeypatch, tmp_path) -> None:
+    """Installed on the official Python renamed upsguard.exe / upsguardw.exe: '-m upsguard'."""
+    from upsguard import service
+
+    for name in ("upsguard.exe", "upsguardw.exe"):
+        (tmp_path / name).write_bytes(b"")
+    monkeypatch.delattr(service.sys, "frozen", raising=False)
+    for running in ("upsguard.exe", "upsguardw.exe"):
+        monkeypatch.setattr(service.sys, "executable", str(tmp_path / running))
+        assert service.program_command() == [str(tmp_path / "upsguard.exe"), "-m", "upsguard"]
+        assert service.gui_command() == [str(tmp_path / "upsguardw.exe"), "-m", "upsguard"]
+
+
+def test_old_data_moves_into_data_folder(tmp_path) -> None:
+    """0.1.x kept everything in ProgramData\\UPSGuard; 0.2 keeps it in Data\\ (Scripts\\ beside)."""
+    from upsguard import service
+
+    for name in ("config.toml", "config.toml.bak", "status.json", "upsguard.log", "upsguard.log.1",
+                 "history-2026-12.csv", "nas_shutdown.log", "other.txt"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    data = tmp_path / "Data"
+    data.mkdir()
+    (data / "status.json").write_text("newer", encoding="utf-8")
+    moved = service.move_old_data(tmp_path, data)
+    assert sorted(moved) == sorted(["config.toml", "config.toml.bak", "upsguard.log", "upsguard.log.1",
+                                    "history-2026-12.csv", "nas_shutdown.log"])
+    assert (data / "config.toml").read_text(encoding="utf-8") == "config.toml"
+    assert (data / "status.json").read_text(encoding="utf-8") == "newer"  # never overwritten
+    assert (tmp_path / "other.txt").exists() and not (tmp_path / "config.toml").exists()

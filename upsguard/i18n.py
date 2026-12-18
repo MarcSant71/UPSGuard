@@ -23,7 +23,7 @@ PT = {
     "clear": "Limpar",
     "nas_timeout": "Tempo máximo de execução (s)",
     "script_ok": "OK: só administradores podem alterar este arquivo.",
-    "script_warn": "Não será executado: {problem}. Coloque-o numa pasta protegida (ex.: C:\\ProgramData\\Scripts).",
+    "script_warn": "Não será executado: {problem}. Salve-o em C:\\ProgramData\\UPSGuard\\Scripts.",
     "script_none": "Nenhum programa: só o Windows é desligado.",
     "telegram_frame": "Telegram",
     "bot_token": "Token do bot",
@@ -112,7 +112,7 @@ EN = {
     "clear": "Clear",
     "nas_timeout": "Maximum run time (s)",
     "script_ok": "OK: only administrators can change this file.",
-    "script_warn": "Will not run: {problem}. Put it in a protected folder (e.g. C:\\ProgramData\\Scripts).",
+    "script_warn": "Will not run: {problem}. Save it in C:\\ProgramData\\UPSGuard\\Scripts.",
     "script_none": "No program: only Windows is shut down.",
     "telegram_frame": "Telegram",
     "bot_token": "Bot token",
@@ -356,6 +356,46 @@ EN.update({
     "dur_min": "{m} min",
     "dur_min_s": "{m} min {s} s",
     "dur_h": "{h} h {m:02d} min",
+})
+
+PT.update({
+    "setup_title": "Instalação do UPSGuard",
+    "setup_stopping": "Parando o UPSGuard, se estiver rodando...",
+    "setup_copying": "Copiando o programa para {path}...",
+    "setup_service": "Instalando e iniciando o serviço UPSGuard...",
+    "setup_shortcuts": "Criando os atalhos e o ícone de status...",
+    "setup_done": "UPSGuard {version} instalado.\nO serviço já está monitorando o nobreak.\n\n"
+                  "Abrir as configurações agora (Telegram, programa a executar no desligamento)?",
+    "setup_failed": "Não foi possível concluir:\n\n{error}\n\nVeja C:\\ProgramData\\UPSGuard\\Data\\upsguard.log.",
+    "sc_settings": "UPSGuard - Configurações",
+    "sc_tray": "UPSGuard - Ícone de status",
+    "sc_data": "UPSGuard - Log e histórico",
+    "sc_uninstall": "Desinstalar o UPSGuard",
+    "sc_scripts": "UPSGuard - Scripts",
+    "uninstall_confirm": "Desinstalar o UPSGuard?\n\nO PC deixa de ser desligado com segurança numa falta de energia.",
+    "uninstall_remove_data": "Apagar também as configurações, o log, o histórico e os scripts do UPSGuard?\n\n"
+                             "(C:\\ProgramData\\UPSGuard)\n\nEscolha Não para manter, por exemplo, para reinstalar depois.",
+    "uninstall_done": "UPSGuard desinstalado.",
+})
+
+EN.update({
+    "setup_title": "UPSGuard Setup",
+    "setup_stopping": "Stopping UPSGuard, if it is running...",
+    "setup_copying": "Copying the program to {path}...",
+    "setup_service": "Installing and starting the UPSGuard service...",
+    "setup_shortcuts": "Creating the shortcuts and the status icon...",
+    "setup_done": "UPSGuard {version} is installed.\nThe service is already monitoring the UPS.\n\n"
+                  "Open the settings now (Telegram, program to run on shutdown)?",
+    "setup_failed": "Could not finish:\n\n{error}\n\nSee C:\\ProgramData\\UPSGuard\\Data\\upsguard.log.",
+    "sc_settings": "UPSGuard - Settings",
+    "sc_tray": "UPSGuard - Status icon",
+    "sc_data": "UPSGuard - Log and history",
+    "sc_uninstall": "Uninstall UPSGuard",
+    "sc_scripts": "UPSGuard - Scripts",
+    "uninstall_confirm": "Uninstall UPSGuard?\n\nThe PC will no longer be shut down safely on a power failure.",
+    "uninstall_remove_data": "Also delete UPSGuard's settings, log, history and scripts?\n\n"
+                             "(C:\\ProgramData\\UPSGuard)\n\nChoose No to keep them, for example to reinstall later.",
+    "uninstall_done": "UPSGuard was uninstalled.",
 })
 
 REGISTRY_KEY = r"SOFTWARE\UPSGuard"  # HKLM; "Language" = "pt" or "en", written by the installer

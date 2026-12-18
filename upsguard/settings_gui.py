@@ -18,7 +18,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from . import service
-from .config import DEFAULT_CONFIG_PATH, Config, ConfigError, load, save
+from .config import DEFAULT_CONFIG_PATH, SCRIPTS_DIR, Config, ConfigError, load, save
 from .i18n import tr
 
 
@@ -274,7 +274,7 @@ class SettingsWindow:
         current = self._var("shutdown.nas_script").get()
         path = filedialog.askopenfilename(
             parent=self.root,
-            initialdir=str(Path(current).parent) if current else r"C:\ProgramData",
+            initialdir=str(Path(current).parent) if current else str(SCRIPTS_DIR),
             filetypes=[("Scripts / programs", "*.bat *.cmd *.exe"), ("*", "*.*")],
         )
         if path:

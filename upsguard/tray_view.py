@@ -10,11 +10,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import PROGRAM_DATA
+from .config import DATA_DIR
 from .engine import runtime_text
 from .i18n import tr
 
-STATUS_PATH = PROGRAM_DATA / "status.json"
+STATUS_PATH = DATA_DIR / "status.json"
 STALE_AFTER = 30.0  # seconds: older status.json means the service is not updating it
 TOOLTIP_MAX = 127  # Windows truncates longer tray tips
 

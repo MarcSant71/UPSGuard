@@ -1,6 +1,6 @@
 """Tray icon (``upsguardw.exe tray``): runs as the logged-in user, never as administrator.
 
-It only reads ``C:\\ProgramData\\UPSGuard\\status.json`` (written by the service) every few
+It only reads ``C:\\ProgramData\\UPSGuard\\Data\\status.json`` (written by the service) every few
 seconds; it does not talk to the UPS, so it never competes with the service. The menu opens the
 status, the settings window (which asks for administrator rights itself) and the log.
 """
@@ -22,7 +22,7 @@ import win32gui
 import winerror
 
 from . import service
-from .config import PROGRAM_DATA
+from .config import DATA_DIR, PROGRAM_DATA
 from .i18n import tr
 from .tray_view import View, make_view, read_status, status_text
 
@@ -132,7 +132,7 @@ class Tray:
         elif item == ID_SETTINGS:
             self._start([*service.gui_command(), "settings"])
         elif item == ID_LOG:
-            self._open(PROGRAM_DATA / "upsguard.log")
+            self._open(DATA_DIR / "upsguard.log")
         elif item == ID_FOLDER:
             self._open(PROGRAM_DATA)
         elif item == ID_EXIT:

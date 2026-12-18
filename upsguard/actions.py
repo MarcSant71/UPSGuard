@@ -21,6 +21,8 @@ log = logging.getLogger(__name__)
 
 # shutdown.exe reason "Unplanned: Power Failure: Environment"
 SHUTDOWN_REASON = "u:6:12"
+# Output of the shutdown script, in the data folder (called nas_shutdown.log up to 0.2.1).
+SCRIPT_LOG = "shutdown_script.log"
 
 
 def _system32(exe: str) -> str:
@@ -32,6 +34,9 @@ Spawner = Callable[..., "subprocess.Popen[str]"]
 # Returns why a script must not run, or None. The service passes winsec.script_problem: it runs
 # as SYSTEM, so a script that ordinary users can change would give them SYSTEM rights.
 ScriptCheck = Callable[[str], "str | None"]
+# Told when the shutdown script fails (exit code other than 0, or killed after nas_timeout),
+# with a message to send: what it shuts down (a NAS, say) may still be on.
+ScriptProblem = Callable[[str], None]
 
 
 class ShutdownActions:
@@ -48,13 +53,14 @@ class ShutdownActions:
         self._spawn = spawn
         self.nas_script_started = False
         self.windows_shutdown_pending = False
+        self.on_script_problem: ScriptProblem | None = None
 
     @property
     def dry_run(self) -> bool:
         return not self.cfg.shutdown.enabled
 
     def shutdown(self, reason: str) -> list[str]:
-        """Start the NAS script, then the Windows countdown. Returns problems worth notifying."""
+        """Start the shutdown script, then the Windows countdown. Returns problems worth notifying."""
         problems: list[str] = []
         script = self.cfg.shutdown.nas_script
         if self.dry_run:
@@ -95,9 +101,9 @@ class ShutdownActions:
 
     def _start_script(self, script: str) -> bool:
         if not Path(script).is_file():
-            log.error("NAS script not found: %s", script)
+            log.error("shutdown script not found: %s", script)
             return False
-        logfile = self.cfg.data_dir / "nas_shutdown.log"
+        logfile = self.cfg.data_dir / SCRIPT_LOG
         try:
             out = logfile.open("a", encoding="utf-8")
             out.write(f"\n=== {dt.datetime.now().isoformat(timespec='seconds')} {script}\n")
@@ -117,14 +123,25 @@ class ShutdownActions:
         return True
 
     def _wait_script(self, proc: "subprocess.Popen[str]", out) -> None:  # noqa: ANN001
+        problem = None
         try:
             code = proc.wait(timeout=self.cfg.shutdown.nas_timeout)
-            log.warning("NAS script finished with code %s", code)
+            if code == 0:
+                log.warning("shutdown script finished with code 0")
+            else:
+                log.error("shutdown script FAILED with code %s", code)
+                problem = tr("script_exit_failed", code=code)
         except subprocess.TimeoutExpired:
-            log.error("NAS script still running after %ss: killed", self.cfg.shutdown.nas_timeout)
+            log.error("shutdown script still running after %ss: killed", self.cfg.shutdown.nas_timeout)
             proc.kill()
+            problem = tr("script_timed_out", seconds=f"{self.cfg.shutdown.nas_timeout:g}")
         finally:
             out.close()
+        if problem and self.on_script_problem is not None:
+            try:
+                self.on_script_problem(problem)
+            except Exception:  # noqa: BLE001 - a notification failure must not hide the log line
+                log.exception("could not report the script failure")
 
     def _schedule_windows_shutdown(self, reason: str) -> bool:
         seconds = self.cfg.shutdown.warning_seconds

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -77,7 +78,7 @@ def test_shutdown_runs_script_then_windows_countdown(tmp_path: Path, script: Pat
     assert "/f" not in cmd  # implied by /t > 0
     assert "2m00s on battery" in cmd[-1]
     assert actions.nas_script_started and actions.windows_shutdown_pending
-    assert "nas_shutdown.bat" in (tmp_path / "nas_shutdown.log").read_text(encoding="utf-8")
+    assert "nas_shutdown.bat" in (tmp_path / "shutdown_script.log").read_text(encoding="utf-8")
 
 
 def test_immediate_shutdown_forces(tmp_path: Path, script: Path) -> None:
@@ -105,7 +106,7 @@ def test_cancel_aborts_countdown_and_mentions_nas(tmp_path: Path, script: Path) 
     actions.shutdown("x")
     notes = actions.cancel()
     assert rec.runs[-1][1:] == ["/a"]
-    assert notes == ["Windows shutdown cancelled", "the shutdown program had already run (turn back on what it shut down, such as the NAS)"]
+    assert notes == ["Windows shutdown cancelled", "the shutdown script had already run (turn back on what it shut down)"]
     assert actions.cancel() == []  # nothing left to cancel
 
 
@@ -148,5 +149,43 @@ def test_monitor_dispatch_runs_actions_and_notifies(tmp_path: Path, dry_run: boo
     if dry_run:
         assert sent[0].endswith("[test: nothing was run]")
     else:
-        assert sent[0].endswith(". Windows shuts down in 60 s; shutdown program started")
+        assert sent[0].endswith(". Windows shuts down in 60 s; shutdown script started")
     assert sent[1] == "PC shutdown cancelled: power restored. Windows shutdown cancelled"
+
+
+class SlowProc(FakeProc):
+    def wait(self, timeout: float | None = None) -> int:
+        raise subprocess.TimeoutExpired("cmd", timeout or 0)
+
+
+@pytest.mark.parametrize(
+    ("proc", "expected"),
+    [(FakeProc(0), None), (FakeProc(1), "(code 1)"), (SlowProc(), "did not finish within 60 s")],
+)
+def test_script_failure_is_reported(tmp_path: Path, script: Path, proc: FakeProc, expected: str | None) -> None:
+    cfg, rec, _ = make(tmp_path, script)
+    actions = ShutdownActions(cfg, run=rec.run, spawn=lambda *a, **k: proc)
+    reported: list[str] = []
+    actions.on_script_problem = reported.append
+    actions.shutdown("2m00s on battery")
+    for thread in threading.enumerate():
+        if thread.name == "nas-script":
+            thread.join(5)
+    if expected is None:
+        assert reported == []
+    else:
+        assert len(reported) == 1 and expected in reported[0] and "should shut down" in reported[0]
+    assert proc.killed is isinstance(proc, SlowProc)
+
+
+def test_monitor_sends_script_failure_to_telegram_and_screen(tmp_path: Path) -> None:
+    cfg = Config()
+    cfg.log.data_dir = str(tmp_path)
+    monitor = Monitor(cfg, ups=object())  # type: ignore[arg-type]
+    sent: list[str] = []
+    shown: list[tuple[str, str]] = []
+    monitor.telegram.notify = sent.append  # type: ignore[method-assign]
+    monitor.desktop.notify = lambda text, title="", info=False: shown.append((text, title))  # type: ignore[method-assign]
+    monitor.actions.on_script_problem("failed")
+    assert sent == ["failed"]
+    assert shown == [("failed", "UPSGuard - Shutdown Script Failed")]

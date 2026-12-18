@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from .actions import ShutdownActions
+from .actions import SCRIPT_LOG, ShutdownActions
 from .config import DATA_DIR, DEFAULT_CONFIG_PATH, PROGRAM_DATA, SCRIPTS_DIR, Config, ConfigError, load
 from .i18n import tr
 from .monitor import Monitor
@@ -199,6 +199,11 @@ def move_old_data(root: Path = PROGRAM_DATA, data: Path = DATA_DIR) -> list[str]
             if old.is_file() and not new.exists():
                 old.replace(new)
                 moved.append(old.name)
+    # The script's output log had a NAS-specific name up to 0.2.1.
+    old_log, new_log = data / "nas_shutdown.log", data / SCRIPT_LOG
+    if old_log.is_file() and not new_log.exists():
+        old_log.replace(new_log)
+        moved.append(f"{old_log.name} -> {new_log.name}")
     return moved
 
 

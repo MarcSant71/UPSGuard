@@ -17,7 +17,7 @@ else:  # pragma: no cover
     import tomli as tomllib
 
 # C:\ProgramData\UPSGuard: only SYSTEM and Administrators can change anything in it.
-#   Data\     config.toml, upsguard.log, history-YYYY-MM.csv, status.json, nas_shutdown.log
+#   Data\     config.toml, upsguard.log, history-YYYY-MM.csv, status.json, shutdown_script.log
 #   Scripts\  the program to run when the shutdown starts (the place the settings suggest)
 PROGRAM_DATA = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "UPSGuard"
 DATA_DIR = PROGRAM_DATA / "Data"

@@ -54,6 +54,7 @@ class Monitor:
         self.desktop = DesktopNotifier(cfg.desktop)
         self.recorder = Recorder(cfg.data_dir, cfg.log.history_interval)
         self.actions = actions or ShutdownActions(cfg)
+        self.actions.on_script_problem = self._script_problem
         self._open = False
         self._pending: Config | None = None
         self._lock = threading.Lock()
@@ -133,6 +134,11 @@ class Monitor:
                 if event.kind is Kind.SHUTDOWN and self.actions.dry_run:
                     text += "\n\n" + tr("pop_dry_run")
                 self.desktop.notify(text, event.popup.title, event.popup.info)
+
+    def _script_problem(self, problem: str) -> None:
+        """Called from the script's thread when it failed: say so before Windows goes down."""
+        self.telegram.notify(problem)
+        self.desktop.notify(problem, tr("pop_script_failed_title"))
 
     def run(self, stop: threading.Event) -> None:
         log.info("UPSGuard starting")

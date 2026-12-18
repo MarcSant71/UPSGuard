@@ -159,7 +159,7 @@ a barra se quiser vê-lo sempre.
 | `C:\ProgramData\UPSGuard\Data\config.toml` | a configuração. Só administradores leem: ela guarda o token do Telegram |
 | `C:\ProgramData\UPSGuard\Data\upsguard.log` | o log |
 | `C:\ProgramData\UPSGuard\Data\history-AAAA-MM.csv` | o histórico (uma linha por minuto, ajustável, e cada evento) |
-| `C:\ProgramData\UPSGuard\Data\nas_shutdown.log` | a saída do programa executado no desligamento |
+| `C:\ProgramData\UPSGuard\Data\shutdown_script.log` | a saída do script executado no desligamento |
 | `C:\ProgramData\UPSGuard\Scripts` | o seu programa para o desligamento (`.bat`, `.cmd`) |
 
 Todas as opções, inclusive as que não aparecem na tela, estão explicadas em
@@ -346,7 +346,7 @@ to keep it visible.
 | `C:\ProgramData\UPSGuard\Data\config.toml` | the settings. Only administrators can read it: it holds the Telegram token |
 | `C:\ProgramData\UPSGuard\Data\upsguard.log` | the log |
 | `C:\ProgramData\UPSGuard\Data\history-YYYY-MM.csv` | history (one row a minute, adjustable, plus every event) |
-| `C:\ProgramData\UPSGuard\Data\nas_shutdown.log` | output of the program run at shutdown |
+| `C:\ProgramData\UPSGuard\Data\shutdown_script.log` | output of the script run at shutdown |
 | `C:\ProgramData\UPSGuard\Scripts` | your program for the shutdown (`.bat`, `.cmd`) |
 
 Every option, including those not in the window, is explained in

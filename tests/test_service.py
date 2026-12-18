@@ -37,7 +37,7 @@ def test_unsafe_script_is_refused_but_windows_still_shuts_down(tmp_path: Path) -
     rec = Recorder()
     actions = ShutdownActions(cfg, run=rec.run, spawn=rec.spawn, check_script=lambda p: f"{p} is writable")
     problems = actions.shutdown("x")
-    assert problems == [f"program NOT run: {script} is writable"]
+    assert problems == [f"script NOT run: {script} is writable"]
     assert rec.spawns == [] and len(rec.runs) == 1
     assert not actions.nas_script_started
 
@@ -152,7 +152,22 @@ def test_old_data_moves_into_data_folder(tmp_path) -> None:
     (data / "status.json").write_text("newer", encoding="utf-8")
     moved = service.move_old_data(tmp_path, data)
     assert sorted(moved) == sorted(["config.toml", "config.toml.bak", "upsguard.log", "upsguard.log.1",
-                                    "history-2026-12.csv", "nas_shutdown.log"])
+                                    "history-2026-12.csv", "nas_shutdown.log",
+                                    "nas_shutdown.log -> shutdown_script.log"])
+    assert (data / "shutdown_script.log").read_text(encoding="utf-8") == "nas_shutdown.log"
     assert (data / "config.toml").read_text(encoding="utf-8") == "config.toml"
     assert (data / "status.json").read_text(encoding="utf-8") == "newer"  # never overwritten
     assert (tmp_path / "other.txt").exists() and not (tmp_path / "config.toml").exists()
+
+
+def test_script_log_renamed_inside_data(tmp_path) -> None:
+    """0.2.2 renamed Data\\nas_shutdown.log to shutdown_script.log, never over a newer one."""
+    from upsguard import service
+
+    data = tmp_path / "Data"
+    data.mkdir()
+    (data / "nas_shutdown.log").write_text("old", encoding="utf-8")
+    assert service.move_old_data(tmp_path, data) == ["nas_shutdown.log -> shutdown_script.log"]
+    assert (data / "shutdown_script.log").read_text(encoding="utf-8") == "old"
+    (data / "nas_shutdown.log").write_text("stray", encoding="utf-8")
+    assert service.move_old_data(tmp_path, data) == []

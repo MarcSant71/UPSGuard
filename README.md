@@ -33,7 +33,11 @@ replacement: no Java, no Tomcat, no open network ports. [English below](#english
    nobreak.
 2. Baixe o `UPSGuard-x.y.z.zip` na página
    [Releases](https://github.com/MarcSant71/UPSGuard/releases).
-3. Clique com o botão direito no zip → **Extrair tudo**.
+3. **Desbloqueie o zip:** botão direito no zip → **Propriedades** → marque **Desbloquear** (lá
+   embaixo, na aba Geral) → **OK**. Sem isso, o Controle Inteligente de Aplicativos do Windows 11
+   bloqueia o instalador, porque tudo o que sai do zip fica marcado como "baixado da internet".
+   Depois, botão direito no zip → **Extrair tudo**. (Extraindo com o 7-Zip, o passo de
+   desbloquear não é necessário.)
 4. Na pasta extraída, dê dois cliques em **`Instalar - Install.cmd`** e aceite o pedido de
    administrador do Windows. Na primeira instalação ele pergunta o idioma.
 5. No fim, responda **Sim** para abrir as configurações.
@@ -50,7 +54,7 @@ Aplicativos** bloqueia programas sem assinatura digital paga que a Microsoft ain
 um instalador ou programa novo do UPSGuard seria um deles a cada versão. No zip, os programas
 `upsguard.exe` e `upsguardw.exe` são o **Python oficial** (python.org), assinado pela Python
 Software Foundation, só com outro nome; o UPSGuard em si são arquivos `.py`, como o ViewPower é
-feito de arquivos Java rodando no Java. Nada é bloqueado e não há aviso do SmartScreen.
+feito de arquivos Java rodando no Java. Com o zip desbloqueado (passo 3), nada é bloqueado.
 
 ### Primeira configuração
 
@@ -146,7 +150,10 @@ Num terminal, em `C:\Program Files\UPSGuard` (o `-m upsguard` vem sempre depois 
 1. **Uninstall ViewPower** if it is installed: two programs should not manage the same UPS.
 2. Download `UPSGuard-x.y.z.zip` from
    [Releases](https://github.com/MarcSant71/UPSGuard/releases).
-3. Right-click the zip → **Extract All**.
+3. **Unblock the zip:** right-click it → **Properties** → tick **Unblock** (at the bottom of the
+   General tab) → **OK**. Otherwise Windows 11's Smart App Control blocks the installer, because
+   everything extracted from the zip is marked as "downloaded from the internet". Then
+   right-click the zip → **Extract All**. (Extracting with 7-Zip does not need the unblock step.)
 4. In the extracted folder, double-click **`Instalar - Install.cmd`** and accept Windows'
    administrator prompt. The first time, it asks for the language.
 5. At the end, answer **Yes** to open the settings.
@@ -162,8 +169,8 @@ Version 0.1.x (`.exe` installer) is updated the same way, and what it left behin
 a paid code signature that Microsoft does not know yet, and every new UPSGuard installer or
 program would be one. In the zip, `upsguard.exe` and `upsguardw.exe` are the **official Python**
 (python.org), signed by the Python Software Foundation, only renamed; UPSGuard itself is `.py`
-files, just as ViewPower is Java files run by Java. Nothing is blocked and there is no
-SmartScreen warning.
+files, just as ViewPower is Java files run by Java. With the zip unblocked (step 3),
+nothing is blocked.
 
 ### First setup
 

@@ -61,9 +61,22 @@ import site
     --only-binary=:all: --target (Join-Path $out "Lib\site-packages") @packages
 if ($LASTEXITCODE -ne 0) { throw "pip failed" }
 $site = Join-Path $out "Lib\site-packages"
-foreach ($unused in "pythonwin", "adodbapi", "isapi", "PyWin32.chm", "bin") {
+# pywin32 brings an editor, demos, tests, C headers and COM extras; UPSGuard uses win32\ (its
+# .pyd files and lib\), pywin32_system32\ and win32com\client (Start menu shortcuts).
+$unusedPywin32 = @(
+    "pythonwin", "adodbapi", "isapi", "PyWin32.chm", "bin", "win32comext",
+    "win32\Demos", "win32\test", "win32\include", "win32\libs", "win32\scripts",
+    "win32com\demos", "win32com\HTML", "win32com\include", "win32com\libs", "win32com\makegw",
+    "win32com\test", "win32com\servers"
+)
+foreach ($unused in $unusedPywin32) {
     $path = Join-Path $site $unused
     if (Test-Path $path) { Remove-Item -Recurse -Force $path }
+}
+# Parts of the embeddable Python that nothing in UPSGuard imports (database, installer files,
+# sounds).
+foreach ($unused in "sqlite3.dll", "_sqlite3.pyd", "_msi.pyd", "winsound.pyd") {
+    Remove-Item -Force (Join-Path $out $unused) -ErrorAction SilentlyContinue
 }
 
 # 4. tkinter (the settings window): not part of the embeddable Python; taken from the full
@@ -80,6 +93,12 @@ foreach ($dir in "tcl8.6", "tk8.6") {
 }
 Get-ChildItem $out -Recurse -Directory -Filter "test*" | Where-Object { $_.FullName -match "\\tkinter\\test" } |
     Remove-Item -Recurse -Force
+# Tcl/Tk extras the settings window does not use: time zones and date-format translations
+# (UPSGuard's dates come from Python), Tk's demo programs and their images, two old packages.
+foreach ($unused in "tcl8.6\tzdata", "tcl8.6\msgs", "tcl8.6\http1.0", "tcl8.6\opt0.4",
+                    "tk8.6\demos", "tk8.6\images") {
+    Remove-Item -Recurse -Force (Join-Path $out "tcl\$unused")
+}
 
 # 5. UPSGuard itself, as .py files, compiled ahead so nothing is written in Program Files later.
 Copy-Item -Recurse (Join-Path $root "upsguard") (Join-Path $out "upsguard")
@@ -89,7 +108,7 @@ Copy-Item (Join-Path $root "LICENSE") $out
 if ($LASTEXITCODE -ne 0) { throw "compileall failed" }
 
 # 6. Smoke test of the folder: every module the program needs, then its version.
-& (Join-Path $out "upsguard.exe") -c "import tkinter, win32api, win32service, servicemanager, hid, ssl, upsguard.tray; tkinter.Tcl().eval('info patchlevel')"
+& (Join-Path $out "upsguard.exe") -c "import tkinter, win32api, win32service, win32serviceutil, servicemanager, win32com.client, hid, ssl, statistics, upsguard.tray, upsguard.settings_gui, upsguard.installer, upsguard.service; tkinter.Tcl().eval('info patchlevel')"
 if ($LASTEXITCODE -ne 0) { throw "the embedded Python cannot load UPSGuard's modules" }
 $version = (& (Join-Path $out "upsguard.exe") -m upsguard --version).Split(" ")[-1]
 Write-Host "built upsguard $version (embedded Python $pyVersion)"

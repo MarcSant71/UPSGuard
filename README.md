@@ -184,6 +184,16 @@ Num terminal, em `C:\Program Files\UPSGuard` (o `-m upsguard` vem sempre depois 
 .\upsguard.exe -m upsguard settings            abre a tela de configurações
 ```
 
+### Nobreaks compatíveis
+
+Desenvolvido e testado com um **TS Shara UPS Senno VT 3000** (3000 VA online, 120 V,
+6 × 12 V 9 Ah; placa Voltronic, USB `0665:5161`). Outros nobreaks com a mesma ponte USB e o
+protocolo Voltronic (`QPI`/`QGS`) ou Megatec (`Q1`) devem funcionar: muitas marcas usam essa
+mesma placa, e o ViewPower costuma ser o programa que vem com eles. O UPSGuard usa o **driver HID
+nativo do Windows**: não precisa de Zadig nem de libusb. Ele só envia **consultas de leitura**;
+comandos que agem sobre o nobreak são recusados no próprio código. Detalhes do protocolo (em
+inglês): [docs/protocol.md](docs/protocol.md).
+
 ---
 
 ## English
@@ -353,18 +363,16 @@ because the program is the official Python):
 .\upsguard.exe -m upsguard settings            open the settings window
 ```
 
+### Supported UPS units
+
+Developed and tested on a **TS Shara UPS Senno VT 3000** (3000 VA online, 120 V, 6 × 12 V 9 Ah;
+Voltronic board, USB `0665:5161`). Other units with the same USB bridge and the Voltronic
+(`QPI`/`QGS`) or Megatec (`Q1`) protocol should work: many brands use this same board, and
+ViewPower is usually the program that comes with them. UPSGuard uses the **native Windows HID
+driver**: no Zadig, no libusb. It only sends **read-only** queries; commands that act on the UPS
+are refused in the code. Protocol notes: [docs/protocol.md](docs/protocol.md).
+
 ---
-
-## Hardware
-
-Developed on a **TS Shara UPS Senno VT 3000** (3000 VA online, 120 V, 6 × 12 V 9 Ah; Voltronic
-OEM board, USB `0665:5161`). Other units with the same USB bridge and the Voltronic `QPI`/`QGS`
-or Megatec `Q1` protocol should work. UPSGuard uses the **native Windows HID driver**: no Zadig,
-no libusb. It only sends **read-only** queries; commands that act on the UPS are refused in the
-code. Protocol notes: [docs/protocol.md](docs/protocol.md).
-
-*Desenvolvido com um TS Shara UPS Senno VT 3000. Outros nobreaks com a mesma ponte USB e o
-protocolo Voltronic ou Megatec devem funcionar. O UPSGuard só envia consultas de leitura.*
 
 ## Development
 

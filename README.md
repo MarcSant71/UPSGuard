@@ -194,6 +194,14 @@ nativo do Windows**: não precisa de Zadig nem de libusb. Ele só envia **consul
 comandos que agem sobre o nobreak são recusados no próprio código. Detalhes do protocolo (em
 inglês): [docs/protocol.md](docs/protocol.md).
 
+**Driver USB:** não é preciso instalar nenhum. Ao ligar o cabo, o Windows reconhece o nobreak
+sozinho como **"Dispositivo de Entrada USB"** (driver da Microsoft), e é por ele que o UPSGuard
+lê. Se o nobreak não for encontrado, abra o **Gerenciador de Dispositivos**: o ViewPower, o
+Zadig ou o programa de outro nobreak pode ter trocado o driver dele por um **libusb** (ele
+aparece em "libusb-win32 devices" ou "libusbK devices"). Para voltar ao driver do Windows:
+botão direito no nobreak → **Desinstalar dispositivo** → marque **Tentar remover o driver deste
+dispositivo** → desligue e religue o cabo USB.
+
 ---
 
 ## English
@@ -371,6 +379,13 @@ Voltronic board, USB `0665:5161`). Other units with the same USB bridge and the 
 ViewPower is usually the program that comes with them. UPSGuard uses the **native Windows HID
 driver**: no Zadig, no libusb. It only sends **read-only** queries; commands that act on the UPS
 are refused in the code. Protocol notes: [docs/protocol.md](docs/protocol.md).
+
+**USB driver:** none to install. When the cable is plugged in, Windows recognizes the UPS by
+itself as a **"USB Input Device"** (Microsoft's driver), and that is what UPSGuard reads
+through. If the UPS is not found, open **Device Manager**: ViewPower, Zadig or another UPS's
+software may have replaced its driver with **libusb** (it shows under "libusb-win32 devices" or
+"libusbK devices"). To go back to the Windows driver: right-click the UPS → **Uninstall device**
+→ tick **Attempt to remove the driver for this device** → unplug and plug the USB cable back in.
 
 ---
 

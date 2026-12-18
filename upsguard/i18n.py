@@ -92,6 +92,7 @@ PT = {
     "status_temp": "Temperatura",
     "status_bank": "Baterias",
     "status_updated": "Atualizado às {time}",
+    "status_version": "UPSGuard {version}",
 }
 
 EN = {
@@ -181,6 +182,7 @@ EN = {
     "status_temp": "Temperature",
     "status_bank": "Battery bank",
     "status_updated": "Updated at {time}",
+    "status_version": "UPSGuard {version}",
 }
 
 

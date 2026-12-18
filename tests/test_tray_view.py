@@ -73,3 +73,14 @@ def test_short_runtime() -> None:
     from upsguard.tray_view import short_runtime
 
     assert short_runtime(38) == "~38 min" and short_runtime(129) == "~2h09min"
+
+
+def test_status_text_shows_the_running_version() -> None:
+    """The service's version (from status.json); the tray's own one when there is none."""
+    from upsguard import __version__
+    from upsguard.tray_view import View, status_text
+
+    view = View("green", "headline", [])
+    assert status_text(view, {"updated": "2026-12-18T14:32:04", "version": "9.9.9"}).splitlines()[-2:] == [
+        "Updated at 14:32:04", "UPSGuard 9.9.9"]
+    assert status_text(view, None).splitlines()[-1] == f"UPSGuard {__version__}"

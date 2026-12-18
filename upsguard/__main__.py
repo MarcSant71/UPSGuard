@@ -64,7 +64,7 @@ def _fmt(value: object, unit: str = "", digits: int = 1) -> str:
 
 def _render(doc: dict, source: str) -> str:
     s = doc.get("status")
-    lines = [f"UPSGuard  {doc.get('updated', '')}  ({source})", f"State     {doc.get('state', '-')}"]
+    lines = [f"UPSGuard {doc.get('version', __version__)}  {doc.get('updated', '')}  ({source})", f"State     {doc.get('state', '-')}"]
     if not s:
         lines.append("No data from the UPS.")
         return "\n".join(lines)

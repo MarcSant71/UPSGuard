@@ -12,6 +12,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import __version__
 from .engine import Event
 from .status import UpsStatus
 
@@ -110,6 +111,7 @@ class Recorder:
     ) -> None:
         doc = {
             "updated": now.isoformat(timespec="seconds"),
+            "version": __version__,  # of the running service: the tray may be newer or older
             "state": state,
             "battery": battery,  # UPSGuard's estimate (percent, runtime_minutes, text)
             "status": status.to_dict() if status else None,

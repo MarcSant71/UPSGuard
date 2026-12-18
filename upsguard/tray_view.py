@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import __version__
 from .config import DATA_DIR
 from .engine import runtime_text
 from .i18n import tr
@@ -115,7 +116,8 @@ def status_text(view: View, doc: dict | None) -> str:
         if status.get("battery_voltage") is not None:
             lines.append(f"{tr('status_bank')}: {status['battery_voltage']:.1f} V")
         lines.append(f"{tr('status_temp')}: {num(status.get('temperature'), '°C')}")
+    lines.append("")
     if doc and doc.get("updated"):
-        lines.append("")
         lines.append(tr("status_updated", time=str(doc["updated"]).split("T")[-1]))
+    lines.append(tr("status_version", version=(doc or {}).get("version") or __version__))
     return "\n".join(lines)

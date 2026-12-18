@@ -27,6 +27,31 @@ replacement: no Java, no Tomcat, no open network ports. [English below](#english
   e o "desligar com X %" usa essa mesma carga.
 - Ícone na bandeja com o estado, e uma tela de configurações.
 
+### Por que trocar o ViewPower pelo UPSGuard
+
+Comparação feita abrindo o instalador do ViewPower (`installViewPowerHTML Windows.exe`):
+
+| | ViewPower | UPSGuard |
+|---|---|---|
+| O que roda no PC | **Java 11.0.7 e Tomcat 8.5.51, ambos de 2020**, 32 bits, que vêm dentro do instalador e nunca são atualizados | Python 3.12 oficial, só o necessário: cerca de 33 MB de memória para o serviço e 32 MB para o ícone |
+| Download | instalador de 111 MB | zip de 15 MB |
+| Onde instala | **`C:\ViewPower`**: uma pasta na raiz do `C:\` herda do Windows a permissão de **qualquer usuário alterar os arquivos**, e o serviço (`upsMonitor`) roda esses arquivos como SYSTEM, a conta com mais poder no PC | `C:\Program Files\UPSGuard`, que só administradores alteram; dados e scripts em `C:\ProgramData\UPSGuard`, também protegidos |
+| Rede | servidor web na porta **15178 aberta em todas as placas de rede**: outros aparelhos da rede alcançam a página, se o firewall deixar | **nenhuma porta aberta**, nenhum servidor web |
+| Onde você vê o nobreak | no navegador (`localhost:15178`) | ícone na bandeja (cor + bateria, autonomia e consumo ao passar o mouse) e uma janela de configurações |
+| Avisos | e-mail | **Telegram** no celular, de graça, e janela na tela; aviso diário de que o monitor está vivo |
+| Assinatura do instalador | certificado **vencido em 2024** | o `upsguard.exe` é o Python oficial, com assinatura válida da Python Software Foundation |
+| Código | fechado | **aberto** (GPL-3.0): qualquer um pode ler o que ele faz |
+
+E ainda:
+
+- **Antes do login:** serviço do Windows desde o boot: avisa e desliga o PC mesmo sem ninguém ter entrado.
+- **O nobreak:** **só lê**: os comandos que desligariam o nobreak são recusados no próprio código, então roteador e outros aparelhos ficam ligados enquanto houver bateria.
+- **Segredos:** o token do Telegram fica legível só por administradores, e o programa do desligamento (ex.: desligar um NAS) só roda de uma pasta protegida.
+- **Se der erro:** o Windows reinicia o serviço em 10 s e o Telegram avisa; quando o Windows desliga, a última mensagem ainda sai.
+
+Bateria, autonomia e o "desligar com X %" seguem os mesmos números que o ViewPower usa: os
+informados pelo próprio nobreak.
+
 ### Instalação
 
 1. **Desinstale o ViewPower**, se estiver instalado: dois programas não devem cuidar do mesmo
@@ -55,6 +80,13 @@ um instalador ou programa novo do UPSGuard seria um deles a cada versão. No zip
 `upsguard.exe` e `upsguardw.exe` são o **Python oficial** (python.org), assinado pela Python
 Software Foundation, só com outro nome; o UPSGuard em si são arquivos `.py`, como o ViewPower é
 feito de arquivos Java rodando no Java. Com o zip desbloqueado (passo 3), nada é bloqueado.
+
+**Por que não simplesmente assinar o instalador:** a Microsoft só confia de cara em programas com
+uma assinatura digital paga, que custa de cerca de US$ 120 a mais de US$ 300 **por ano** (e a
+opção mais barata, da própria Microsoft, nem está disponível para pessoa física no Brasil). O
+UPSGuard é gratuito, feito por um usuário para outros usuários, sem empresa por trás: pagar isso
+todo ano por um programa distribuído de graça não faz sentido. O zip com o Python oficial é o jeito
+de não depender de certificado, e o "Desbloquear" é o único passo a mais que isso custa.
 
 ### Primeira configuração
 
@@ -145,6 +177,31 @@ Num terminal, em `C:\Program Files\UPSGuard` (o `-m upsguard` vem sempre depois 
   "shut down at X %" uses that same charge.
 - Tray icon with the current state, and a settings window.
 
+### Why switch from ViewPower to UPSGuard
+
+Compared by opening ViewPower's installer (`installViewPowerHTML Windows.exe`):
+
+| | ViewPower | UPSGuard |
+|---|---|---|
+| What runs on the PC | **Java 11.0.7 and Tomcat 8.5.51, both from 2020**, 32-bit, shipped inside the installer and never updated | the official Python 3.12, only what is needed: about 33 MB of memory for the service and 32 MB for the icon |
+| Download | 111 MB installer | 15 MB zip |
+| Where it installs | **`C:\ViewPower`**: a folder at the root of `C:\` inherits from Windows the right for **any user to change its files**, and the service (`upsMonitor`) runs those files as SYSTEM, the most powerful account on the PC | `C:\Program Files\UPSGuard`, which only administrators can change; data and scripts in `C:\ProgramData\UPSGuard`, also protected |
+| Network | a web server on port **15178, open on every network adapter**: other devices on the network can reach the page if the firewall lets them | **no open port**, no web server |
+| Where you see the UPS | in the browser (`localhost:15178`) | tray icon (colour, plus battery, runtime and load on hover) and a settings window |
+| Alerts | e-mail | **Telegram** on your phone, free, and an on-screen window; a daily "monitor is alive" message |
+| Installer signature | certificate **expired in 2024** | `upsguard.exe` is the official Python, with a valid Python Software Foundation signature |
+| Code | closed | **open** (GPL-3.0): anyone can read what it does |
+
+And also:
+
+- **Before logon:** a Windows service from boot: it alerts and shuts the PC down even when nobody has logged on.
+- **The UPS:** **read-only**: commands that would turn the UPS off are refused in the code, so the router and other devices stay on while the battery lasts.
+- **Secrets:** the Telegram token is readable by administrators only, and the shutdown program (e.g. to shut down a NAS) only runs from a protected folder.
+- **When something fails:** Windows restarts the service within 10 s and Telegram tells you; when Windows shuts down, the last message still goes out.
+
+Battery charge, runtime and "shut down at X %" use the same figures ViewPower uses: the ones the
+UPS itself reports.
+
 ### Installing
 
 1. **Uninstall ViewPower** if it is installed: two programs should not manage the same UPS.
@@ -171,6 +228,13 @@ program would be one. In the zip, `upsguard.exe` and `upsguardw.exe` are the **o
 (python.org), signed by the Python Software Foundation, only renamed; UPSGuard itself is `.py`
 files, just as ViewPower is Java files run by Java. With the zip unblocked (step 3),
 nothing is blocked.
+
+**Why not just sign the installer:** Microsoft only trusts programs with a paid code signature
+right away, and that costs from about US$ 120 to over US$ 300 **a year** (the cheapest option,
+Microsoft's own, is not even available to individuals in most countries). UPSGuard is free, made
+by a user for other users, with no company behind it: paying that every year for a program given
+away for free makes no sense. The zip with the official Python avoids needing a certificate, and
+"Unblock" is the only extra step it costs.
 
 ### First setup
 

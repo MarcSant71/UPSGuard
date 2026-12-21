@@ -192,8 +192,40 @@ def _toml_value(value: Any) -> str:
     return json.dumps(text, ensure_ascii=False)  # a JSON string is a valid TOML basic string
 
 
-def dumps(cfg: Config) -> str:
+_SAVED_BY = "# Last saved by "
+_SAVED_BY_RE = re.compile(r"^# Last saved by (.+) on (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})$", re.M)
+
+
+def windows_user() -> str:
+    """DOMAIN\\user of this process (the account that accepted the administrator prompt)."""
+    try:
+        import win32api
+
+        return win32api.GetUserNameEx(2)  # NameSamCompatible: DOMAIN\user
+    except Exception:  # noqa: BLE001 - not on Windows, or no pywin32
+        user = os.environ.get("USERNAME", "")
+        domain = os.environ.get("USERDOMAIN", "")
+        return f"{domain}\\{user}" if domain and user else user
+
+
+def saved_by(path: Path, now: dt.datetime | None = None, within: float = 120.0) -> str:
+    """Who the settings window says saved ``path``, if that was in the last ``within`` seconds.
+    Older (or no) record: "" (the file may have been edited by hand since)."""
+    try:
+        match = _SAVED_BY_RE.search(path.read_text(encoding="utf-8")[:2000])
+    except OSError:
+        return ""
+    if not match:
+        return ""
+    when = dt.datetime.strptime(match.group(2), "%Y-%m-%d %H:%M:%S")
+    age = ((now or dt.datetime.now()) - when).total_seconds()
+    return match.group(1) if -60 <= age <= within else ""
+
+
+def dumps(cfg: Config, saved_by: str = "") -> str:
     lines = [_HEADER]
+    if saved_by:
+        lines.insert(0, f"{_SAVED_BY}{saved_by} on {dt.datetime.now():%Y-%m-%d %H:%M:%S}")
     for section in fields(cfg):
         lines.append(f"\n[{section.name}]")
         for item in fields(getattr(cfg, section.name)):
@@ -201,12 +233,12 @@ def dumps(cfg: Config) -> str:
     return "\n".join(lines) + "\n"
 
 
-def save(cfg: Config, path: Path = DEFAULT_CONFIG_PATH) -> None:
+def save(cfg: Config, path: Path = DEFAULT_CONFIG_PATH, saved_by: str = "") -> None:
     """Validate, write to a temporary file, read it back, then replace ``path`` in one step
     (a power cut mid-write never leaves a half-written config)."""
     validate(cfg)
     tmp = path.with_name(path.name + ".new")
-    tmp.write_text(dumps(cfg), encoding="utf-8")
+    tmp.write_text(dumps(cfg, saved_by), encoding="utf-8")
     try:
         if load(tmp) != cfg:
             raise ConfigError("the written configuration does not read back the same")

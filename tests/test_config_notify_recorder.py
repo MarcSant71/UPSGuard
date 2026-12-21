@@ -194,3 +194,38 @@ def test_recent_loads_read_only_the_end_of_a_big_file(tmp_path: Path, monkeypatc
     for minute in range(40):
         rec.record(at(minute * 60), "ONLINE", status(minute * 60, load=minute % 10), [])
     assert rec.recent_loads(at(40 * 60)) == [5, 6, 7, 8, 9]
+
+
+def test_settings_window_records_who_saved(tmp_path) -> None:
+    """The service logs which Windows user saved the settings (a PC may have several)."""
+    import datetime as dt
+
+    from upsguard.config import Config, load, save, saved_by
+
+    path = tmp_path / "config.toml"
+    save(Config(), path, saved_by="PC\\ana")
+    assert load(path) == Config()  # the record is only a comment
+    assert saved_by(path) == "PC\\ana"
+    assert saved_by(path, now=dt.datetime.now() + dt.timedelta(minutes=10)) == ""  # edited by hand since?
+    save(Config(), path)
+    assert saved_by(path) == ""
+    assert saved_by(tmp_path / "missing.toml") == ""
+
+
+def test_reload_log_names_who_saved(tmp_path, caplog) -> None:
+    import datetime as dt
+    import logging
+
+    from upsguard.config import Config
+    from upsguard.monitor import Monitor
+
+    cfg = Config()
+    cfg.log.data_dir = str(tmp_path)
+    monitor = Monitor(cfg, ups=object())  # type: ignore[arg-type]
+    new = Config()
+    new.log.data_dir = str(tmp_path)
+    new.ups.poll_interval = 3.0
+    with caplog.at_level(logging.INFO, logger="upsguard.monitor"):
+        monitor.request_reload(new, "PC\\ana")
+        monitor._apply_pending(dt.datetime.now())
+    assert "configuration reloaded (saved by PC\\ana): ups.poll_interval 5.0 -> 3.0" in caplog.text

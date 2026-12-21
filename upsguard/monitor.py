@@ -57,20 +57,24 @@ class Monitor:
         self.actions.on_script_problem = self._script_problem
         self._open = False
         self._pending: Config | None = None
+        self._pending_by = ""
         self._lock = threading.Lock()
         # Set by whoever stops the monitor (the service on a Windows shutdown, for example).
         self.stop_reason = ""
         self._record_failing = False
         self.flush_timeout = 20.0  # seconds to send the last Telegram messages when stopping
 
-    def request_reload(self, cfg: Config) -> None:
-        """Apply ``cfg`` before the next poll (thread safe)."""
+    def request_reload(self, cfg: Config, saved_by: str = "") -> None:
+        """Apply ``cfg`` before the next poll (thread safe). ``saved_by``: the Windows user who
+        saved it in the settings window, for the log (several people may use the PC)."""
         with self._lock:
             self._pending = cfg
+            self._pending_by = saved_by
 
     def _apply_pending(self, now: dt.datetime) -> None:
         with self._lock:
             cfg, self._pending = self._pending, None
+            who, self._pending_by = self._pending_by, ""
         if cfg is None:
             return
         if cfg.data_dir != self.cfg.data_dir:
@@ -85,7 +89,8 @@ class Monitor:
         self.recorder.history_interval = cfg.log.history_interval
         self.telegram.settings = cfg.telegram
         self.telegram.start()  # no-op if already running or still not configured
-        log.info("configuration reloaded: %s", ", ".join(changes) or "no changes")
+        by = f" (saved by {who})" if who else ""
+        log.info("configuration reloaded%s: %s", by, ", ".join(changes) or "no changes")
         self._log_settings()
 
     def _log_settings(self) -> None:

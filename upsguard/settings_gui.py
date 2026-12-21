@@ -18,7 +18,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from . import service
-from .config import DEFAULT_CONFIG_PATH, SCRIPTS_DIR, Config, ConfigError, load, save
+from .config import DEFAULT_CONFIG_PATH, SCRIPTS_DIR, Config, ConfigError, load, save, windows_user
 from .i18n import tr
 
 
@@ -297,7 +297,7 @@ class SettingsWindow:
         """Validate, write and hand the settings to the service. False (after showing why) if not."""
         try:
             cfg = form_to_config(self._form(), self.base)
-            save(cfg, self.path)
+            save(cfg, self.path, saved_by=windows_user())  # the service logs who changed what
             if self._is_service_config:
                 # The service's file holds the token: administrators only. Another file (a
                 # test copy opened with --config) keeps the permissions it had.

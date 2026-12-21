@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from .actions import SCRIPT_LOG, ShutdownActions
-from .config import DATA_DIR, DEFAULT_CONFIG_PATH, PROGRAM_DATA, SCRIPTS_DIR, Config, ConfigError, load
+from .config import DATA_DIR, DEFAULT_CONFIG_PATH, PROGRAM_DATA, SCRIPTS_DIR, Config, ConfigError, load, saved_by
 from .i18n import tr
 from .monitor import Monitor
 from .recorder import setup_logging
@@ -165,7 +165,7 @@ if win32serviceutil is not None:
                 log.error("configuration NOT reloaded, keeping the current one: %s", exc)
                 return
             if self.monitor is not None:
-                self.monitor.request_reload(cfg)
+                self.monitor.request_reload(cfg, saved_by(DEFAULT_CONFIG_PATH))
 
 
 def host() -> int:

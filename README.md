@@ -94,7 +94,8 @@ de não depender de certificado, e o "Desbloquear" é o único passo a mais que 
 
 Menu Iniciar → **UPSGuard - Configurações**. O Windows pede permissão de administrador. Os botões
 são os de sempre: **OK** salva e fecha, **Aplicar** salva e mantém a janela aberta, **Cancelar**
-fecha sem salvar. O serviço passa a usar as mudanças na hora, sem reiniciar. Os valores entre
+fecha sem salvar. O serviço passa a usar as mudanças na hora, sem reiniciar, e o log registra o
+que mudou e qual usuário do Windows salvou. Os valores entre
 parênteses são os padrões.
 
 - **Aba Desligamento:**
@@ -287,7 +288,8 @@ away for free makes no sense. The zip with the official Python avoids needing a 
 
 Start menu → **UPSGuard - Settings** (asks for administrator rights). **OK** saves and closes,
 **Apply** saves and keeps the window open, **Cancel** closes without saving. The service picks up
-changes at once, without a restart. Defaults are in brackets.
+changes at once, without a restart, and the log records what changed and which Windows user saved
+it. Defaults are in brackets.
 
 - **Shutdown tab:**
   - **Shut the PC down** on or off. Off, UPSGuard only logs and tells you what it would do (good
